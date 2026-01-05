@@ -188,7 +188,7 @@ def extract_dict(response, src_type='json'):
                 logger.error(f"Failed to parse JSON from response: {response}")
                 return {} # Return empty dict to avoid crash
 
-        if len(data.keys()) == 1:
+        if isinstance(data, dict) and len(data.keys()) == 1:
             for key, value in data.items():
                 if type(value) == str:
                     match = re.search(r"```json(.*?)```", value, re.DOTALL)
