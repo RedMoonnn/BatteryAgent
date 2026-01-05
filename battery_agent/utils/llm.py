@@ -40,7 +40,7 @@ def generate_first_cycle_message(current_params,
     生成消息
     """
     # FIRST_CYCLE_PROMPT: FIRST_ROUND_PROMPT, TEXT_KNOWLEDGE, SEARCH_KNOWLEDGE, OTHER_ROUND_PROMPT
-    # Get prompt setting
+    # 获取 Prompt 设置
     cycle_prompt = get_prompt_template(prompt_name=prompt_type)
 
     prompt_config = llm_configs['PROMPT']
@@ -247,7 +247,7 @@ def call_llm_for_params_to_update(mode: str,
             param_groups_list = gather_level_dicts(extract_dict(llm_response), search_keys)
             # params_to_update = get_first_cycle_params_from_response(
             #     llm_response)
-            # filter group list
+            # 过滤 group list
             param_groups_list = [{k: v for k, v in item.items() if k in search_keys} for item in param_groups_list]
 
             return llm_response, param_groups_list
@@ -347,25 +347,25 @@ def get_params_from_response(response):
 
     if match:
         dict_str = match.group(1)
-        # Replace non-breaking spaces and other special characters with standard spaces
+        # 将 non-breaking spaces 和其它特殊字符替换为标准 spaces
         dict_str = dict_str.replace('\xa0',
                                     ' ').replace('‑', '-').replace('–', '-')
-        # Safely evaluate the string to a dictionary
+        # 安全地将字符串 evaluate 为 dictionary
         updated_params = ast.literal_eval(dict_str)
         # print(updated_params)
         return updated_params
     else:
         print("Dictionary not found in the text.")
         return None
-    # # Extract the part of the string containing the dictionary
+    # # 提取包含 dictionary 的字符串部分
     # start = response.find("updated_params = {")
     # end = response.find("}", start) + 1
     # dict_str = response[start:end]
     # dict_str = dict_str.replace('\xa0', ' ').replace('‑', '-').replace('–', '-')
-    # # Convert the string representation of the dictionary into an actual dictionary
+    # # 将 dictionary 的字符串表示形式转换为实际的 dictionary
     # updated_params = ast.literal_eval(dict_str.split('=', 1)[1].strip())
 
-    # # Print the resulting dictionary
+    # # 打印结果 dictionary
     # print(updated_params)
 
 

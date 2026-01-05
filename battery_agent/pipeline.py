@@ -28,14 +28,14 @@ def read_yaml(yaml_file_path):
 def main():
     args = parse_args()
     print(args.yaml_path)
-    # read yaml file and get specific settings
+    # 读取 YAML 文件并获取特定设置
     settings = read_yaml(args.yaml_path)
     ori_settings = None
     if args.test_id and isinstance(args.test_id, int):
         ori_settings = settings[args.test_id]
         print(ori_settings)
 
-    # # Check weather run before
+    # # 检查是否之前运行过
     # # result_dir_path = '/data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/exp_results_gpto3'
     # result_dir_path = '/data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/exp_results_oss'
     # if 'multi' in args.yaml_path:
@@ -43,7 +43,7 @@ def main():
     # else:
     #     result_path = os.path.join(result_dir_path, 'single')
     # if os.path.exists(os.path.join(result_path, str(args.test_id))):
-    #     # skip run
+    #     # 跳过运行
     #     print(f'id {args.test_id} Already runned before! So skip...')
     #     return
 

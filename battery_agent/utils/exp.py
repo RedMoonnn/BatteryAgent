@@ -50,29 +50,29 @@ def get_configs(config_type: str = "exp",
 import numpy as np
 
 def rmse_mape(y_true, y_pred):
-    # Convert to numpy arrays
+    # 转换为 numpy arrays
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.asarray(y_pred, dtype=float)
 
-    # Pad shorter array with zeros
+    # 用零填充较短的 array
     max_len = max(len(y_true), len(y_pred))
     y_true = np.pad(y_true, (0, max_len - len(y_true)), constant_values=np.nan)
     y_pred = np.pad(y_pred, (0, max_len - len(y_pred)), constant_values=np.nan)
 
-    # Replace NaN with 0
+    # 将 NaN 替换为 0
     y_true = np.nan_to_num(y_true, nan=0.0)
     y_pred = np.nan_to_num(y_pred, nan=0.0)
     # RMSE
     rmse_val = np.sqrt(np.mean((y_true - y_pred) ** 2))
 
-    # MAPE (exclude division by zero)
+    # MAPE (排除除以零的情况)
     nonzero_mask = y_true != 0
     if np.any(nonzero_mask):
         mape_val = np.mean(
             np.abs((y_true[nonzero_mask] - y_pred[nonzero_mask]) / y_true[nonzero_mask])
         ) * 100
     else:
-        mape_val = np.nan  # undefined if all y_true == 0
+        mape_val = np.nan  # 如果所有 y_true == 0 则未定义
 
     return rmse_val, mape_val
 
@@ -153,7 +153,7 @@ import csv
 import os
 
 def log_experiment_csv(filepath, settings, results, experiment_id, notes=None):
-    # Merge metadata + results into one flat dict row
+    # 将 metadata + results 合并为一个扁平的 dict row
     row = {"experiment_id": experiment_id, "notes": notes}
     row.update(settings)
     row.update(results)
@@ -163,30 +163,30 @@ def log_experiment_csv(filepath, settings, results, experiment_id, notes=None):
     with open(filepath, mode="a", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=row.keys())
         if not file_exists:
-            writer.writeheader()  # write header only once
+            writer.writeheader()  # 仅写入一次 header
         writer.writerow(row)
 
 import re
 import json
 def extract_dict(response, src_type='json'):
     if src_type == 'json':
-        # Try to find JSON within markdown code blocks first
+        # 首先尝试在 markdown 代码块中查找 JSON
         match = re.search(r"```json(.*?)```", response, re.DOTALL)
         if match:
             json_str = match.group(1).strip()
             try:
                 data = json.loads(json_str)
             except json.JSONDecodeError:
-                # If content inside ```json ... ``` isn't valid, falls back
+                # 如果 ```json ... ``` 中的内容无效，则回退 (falls back)
                 pass
         
-        # If no markdown block or parsing failed, try loading the whole string
+        # 如果没有 markdown 块或解析失败，尝试加载整个字符串
         if 'data' not in locals():
             try:
                 data = json.loads(response)
             except json.JSONDecodeError:
                 logger.error(f"Failed to parse JSON from response: {response}")
-                return {} # Return empty dict to avoid crash
+                return {} # 返回空 dict 以避免 crash
 
         if isinstance(data, dict) and len(data.keys()) == 1:
             for key, value in data.items():
@@ -203,11 +203,11 @@ def extract_dict(response, src_type='json'):
 
 
     elif src_type != 'json':
-        # Extract the JSON block
+        # 提取 JSON 块
         match = re.search(r"```json(.*?)```", response, re.DOTALL)
         json_str = match.group(1).strip() if match else None
 
-        # Parse JSON if found
+        # 如果找到则解析 JSON
         data = json.loads(json_str) if json_str else None
 
     # data.keys(), len(data["parameter_sets"])
@@ -220,18 +220,18 @@ def gather_level_dicts(obj, search_keys):
     out = []
 
     def walk(x):
-        # If x is a dict and contains any selected key, capture it and stop
+        # 如果 x 是一个 dict 并且包含任何选定的 key，捕获它并停止
         if isinstance(x, Mapping):
             if search_keys & set(x.keys()):
                 out.append(x)
                 return
-            # otherwise, keep walking into its values
+            # 否则，继续遍历其 values
             for v in x.values():
                 walk(v)
         elif isinstance(x, Sequence) and not isinstance(x, (str, bytes, bytearray)):
             for v in x:
                 walk(v)
-        # non-iterables are ignored
+        # 忽略 non-iterables
 
     walk(obj)
     return out

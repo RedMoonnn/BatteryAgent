@@ -137,8 +137,8 @@ def degradation_pipeline(
 
         from utils.llm import generate_first_cycle_message
 
-        # TODO: Change to degradation message
-        # round 1
+        # TODO: 更改为 degradation 消息
+        # 第一轮 (round 1)
         if llm_configs['PROMPT']['WITH_FIGURE']:
             image_path = os.path.join(RESULTS_DIR, "plot", f"round_{round_index}_sub_{sub_idx}.png")
         else:

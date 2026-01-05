@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Filter settings from a YAML file by uniformly sampling across groups, preserving original indices.
+从 YAML 文件中过滤设置，通过在组之间均匀采样，保留原始索引。
 
 Usage examples:
 
@@ -45,7 +46,7 @@ import yaml
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Uniformly sample YAML settings while preserving indices")
+        description="均匀采样 YAML 设置，同时保留索引")
     parser.add_argument(
         "--input",
         required=True,
@@ -55,12 +56,12 @@ def parse_args() -> argparse.Namespace:
         "--output",
         default=None,
         help=
-        "Path to write filtered YAML. If omitted and --inplace is not set, appends .filtered.yaml",
+        "写入 filtered YAML 的路径。如果省略且未设置 --inplace，则附加 .filtered.yaml",
     )
     parser.add_argument(
         "--inplace",
         action="store_true",
-        help="Overwrite the input YAML in place",
+        help="就地覆盖输入 YAML (Overwrite in place)",
     )
     size_group = parser.add_mutually_exclusive_group(required=False)
     size_group.add_argument(
@@ -71,14 +72,14 @@ def parse_args() -> argparse.Namespace:
     size_group.add_argument(
         "--ratio",
         type=float,
-        help="Fraction (0-1] of settings to keep",
+        help="要保留的 settings 分数 (Fraction) (0-1]",
     )
     parser.add_argument(
         "--mode",
         choices=["group", "index", "per_param"],
         default="group",
         help=
-        "Sampling mode: 'group' for uniform per group, 'index' for evenly spaced by index, 'per_param' to keep a fixed number per param_name",
+        "采样模式: 'group' 为每组均匀，'index' 为按索引均匀分布，'per_param' 为每个 param_name 保留固定数量",
     )
     parser.add_argument(
         "--group-by",
@@ -91,14 +92,14 @@ def parse_args() -> argparse.Namespace:
             "parameter_key+param_name",
         ],
         default="parameter_key",
-        help="Grouping field used when --mode=group",
+        help="当 --mode=group 时使用的 Grouping field",
     )
     parser.add_argument(
         "--per-param-num",
         type=int,
         default=20,
         help=
-        "When --mode=per_param, number of settings to keep for each param_name (default: 20)",
+        "当 --mode=per_param 时，每个 param_name 保留的 settings 数量 (默认: 20)",
     )
     parser.add_argument(
         "--seed",
@@ -114,7 +115,7 @@ def load_yaml_mapping(path: str) -> Dict[int, Any]:
         data = yaml.safe_load(f)
     if not isinstance(data, dict):
         raise ValueError("Input YAML must be a mapping of index -> setting")
-    # Coerce keys to int if possible to make ordering deterministic
+    # 如果可能，将 keys 强制转换为 int，以使排序具有确定性
     normalized: Dict[int, Any] = {}
     for key, value in data.items():
         try:
@@ -132,7 +133,7 @@ def extract_parameter_key(setting: Dict[str, Any]) -> str:
         return "__none__"
     if len(parameter_change) == 0:
         return "__none__"
-    # Expect exactly one changed parameter; if multiple, join their names
+    # 期望正好一个更改的 parameter; 如果有多个，连接它们的 names
     keys = list(parameter_change.keys())
     if len(keys) == 1:
         return str(keys[0])
@@ -159,7 +160,7 @@ def extract_param_value(setting: Dict[str, Any]) -> Tuple[bool, float]:
     parameter_change = setting.get("parameter_change", {}) or {}
     if not isinstance(parameter_change, dict) or len(parameter_change) == 0:
         return False, 0.0
-    # Use the first key's value (expect single-key changes)
+    # 使用第一个 key 的 value (期望 single-key changes)
     key = next(iter(sorted(parameter_change.keys())))
     value = parameter_change[key]
     if isinstance(value, (int, float)):
@@ -180,11 +181,11 @@ def compute_target_counts_per_group(
     base = total_to_keep // num_groups
     remainder = total_to_keep % num_groups
 
-    # Start with base allocation, then distribute remainder to the largest groups first
-    # but do not exceed available items in each group.
+    # 从基础分配开始，然后将剩余部分优先分配给最大的组
+    # 但不要超过每组中的可用项目。
     targets = {g: min(base, len(idxs)) for g, idxs in group_to_indices.items()}
 
-    # Compute a priority list: groups with more available headroom get remainder first
+    # 计算优先级列表: 具有更多可用 headroom 的组首先获得剩余部分
     # headroom = available - allocated
     groups_by_headroom = sorted(
         group_to_indices.keys(),
@@ -199,9 +200,9 @@ def compute_target_counts_per_group(
             targets[g] += 1
             remainder -= 1
 
-    # If some groups still exceed availability due to small groups, redistribute
+    # 如果由于小群组，某些群组仍然超过可用性，则重新分配
     if remainder > 0:
-        # Fill remaining quota from any groups that still have availability
+        # 从任何仍有可用性的组中填充剩余配额
         for g in groups_by_headroom:
             if remainder <= 0:
                 break
@@ -222,31 +223,31 @@ def uniform_group_sample(
     seed: int,
 ) -> List[int]:
     random.seed(seed)
-    # Partition indices by group
+    # 按 group 划分索引
     group_to_indices: Dict[str, List[int]] = defaultdict(list)
     for idx, setting in index_to_setting.items():
         group_key = make_group_key(setting, group_by)
         group_to_indices[group_key].append(idx)
 
-    # Shuffle within each group for randomness
+    # 在每组内 Shuffle 以实现随机性
     for idxs in group_to_indices.values():
         random.shuffle(idxs)
 
     targets = compute_target_counts_per_group(group_to_indices, total_to_keep)
 
     selected: List[int] = []
-    # Fair round-robin picking to reduce bias
-    # Prepare iterators for each group
+    # 公平的 round-robin 挑选以减少偏差
+    # 为每组准备 iterators
     group_iters: List[Tuple[str, Iterable[int]]] = []
     for g, idxs in group_to_indices.items():
         group_iters.append((g, iter(idxs)))
 
-    # Keep counters
+    # 保持 counters
     picked_per_group = {g: 0 for g in group_to_indices}
     remaining_per_group = dict(targets)
 
-    # Continue while any group still needs items
-    # Iterate cyclically over groups
+    # 当任何组仍然需要 items 时继续
+    # 循环遍历组
     while any(remaining > 0 for remaining in remaining_per_group.values()):
         for g, it in group_iters:
             if remaining_per_group.get(g, 0) <= 0:
@@ -264,7 +265,7 @@ def uniform_group_sample(
         if len(selected) >= total_to_keep:
             break
 
-    # If due to small groups we still have quota, fill from any remaining indices
+    # 如果由于小群组我们仍有配额，则填充任何剩余索引
     if len(selected) < total_to_keep:
         leftover = [
             idx for g, idxs in group_to_indices.items() for idx in idxs
@@ -289,7 +290,7 @@ def evenly_select_positions(num_items: int, quota: int) -> List[int]:
         if pos >= num_items:
             pos = num_items - 1
         positions.append(pos)
-    # Deduplicate while preserving order
+    # 去重同时保留顺序
     seen = set()
     unique_positions: List[int] = []
     for p in positions:
@@ -311,28 +312,28 @@ def sample_per_param_name(
     per_param_num: int,
     seed: int,
 ) -> List[int]:
-    # Group by param_name
+    # 按 param_name 分组
     param_to_indices: Dict[str, List[int]] = defaultdict(list)
     for idx, setting in index_to_setting.items():
         param_to_indices[str(setting.get("param_name"))].append(idx)
 
     selected: List[int] = []
 
-    # Global order map for stable ordering
+    # 用于稳定排序的 Global order map
     order_map_global = {
         idx: order
         for order, idx in enumerate(index_to_setting.keys())
     }
 
     for param_name, param_indices in param_to_indices.items():
-        # Partition by c-rate pair
+        # 按 c-rate pair 划分
         pair_to_indices: Dict[str, List[int]] = defaultdict(list)
         for idx in param_indices:
             s = index_to_setting[idx]
             pair_key = f"{s.get('charge_c_rate')}|{s.get('discharge_c_rate')}"
             pair_to_indices[pair_key].append(idx)
 
-        # Allocate per pair
+        # 每个 pair 分配
         pair_targets = compute_target_counts_per_group(pair_to_indices,
                                                        per_param_num)
 
@@ -343,7 +344,7 @@ def sample_per_param_name(
             if t_for_pair <= 0:
                 continue
 
-            # Within pair, partition by parameter key
+            # 在 pair 内，按 parameter key 划分
             key_to_indices: Dict[str, List[int]] = defaultdict(list)
             for idx in cpair_indices:
                 key_to_indices[extract_parameter_key(
@@ -358,7 +359,7 @@ def sample_per_param_name(
                 if t <= 0:
                     continue
 
-                # Order by parameter numeric value if possible for representativeness
+                # 如果可能，按参数数值排序以具有代表性
                 numeric: List[Tuple[float, int]] = []
                 non_numeric: List[int] = []
                 for idx in group_indices:
@@ -379,7 +380,7 @@ def sample_per_param_name(
                 positions = evenly_select_positions(len(ordered_indices), t)
                 chosen_for_param.extend(ordered_indices[p] for p in positions)
 
-        # Top up if under quota
+        # 如果低于配额则 Top up
         if len(chosen_for_param) < per_param_num:
             remaining = [
                 i for i in param_indices if i not in set(chosen_for_param)
@@ -390,7 +391,7 @@ def sample_per_param_name(
                 len(remaining_sorted), per_param_num - len(chosen_for_param))
             chosen_for_param.extend(remaining_sorted[p] for p in positions)
 
-        # Cap and stabilize order
+        # Cap 并稳定顺序
         chosen_for_param = list(
             OrderedDict.fromkeys(chosen_for_param))[:per_param_num]
         chosen_for_param.sort(key=lambda i: order_map_global.get(i, i))
@@ -403,7 +404,7 @@ def evenly_sample_by_index(indices: List[int],
                            total_to_keep: int) -> List[int]:
     if total_to_keep >= len(indices):
         return indices
-    # Evenly spaced selection across sorted indices
+    # 跨排序索引的均匀间隔选择
     indices_sorted = sorted(indices)
     step = len(indices_sorted) / float(total_to_keep)
     chosen: List[int] = []
@@ -411,9 +412,9 @@ def evenly_sample_by_index(indices: List[int],
     for _ in range(total_to_keep):
         chosen.append(indices_sorted[math.floor(pos)])
         pos += step
-    # Ensure uniqueness and preserve original order
+    # 确保唯一性并保留原始顺序
     chosen_unique = list(OrderedDict.fromkeys(chosen).keys())
-    # If duplicates reduced count, top up with remaining nearest indices
+    # 如果重复减少了计数，则用剩余的最近索引填充
     if len(chosen_unique) < total_to_keep:
         remaining = [i for i in indices_sorted if i not in chosen_unique]
         chosen_unique.extend(remaining[:total_to_keep - len(chosen_unique)])
@@ -422,8 +423,8 @@ def evenly_sample_by_index(indices: List[int],
 
 def write_yaml_mapping(path: str, index_to_setting: Dict[int, Any],
                        selected_indices: List[int]) -> None:
-    # Preserve original order of selected indices as they appeared in the file
-    # Fall back to sorted order if order cannot be inferred.
+    # 保留 selected indices 在文件中出现的原始顺序
+    # 如果无法推断顺序，则回退到排序顺序。
     order_map = {
         idx: order
         for order, idx in enumerate(index_to_setting.keys())
@@ -431,7 +432,7 @@ def write_yaml_mapping(path: str, index_to_setting: Dict[int, Any],
     selected_sorted = sorted(selected_indices,
                              key=lambda i: order_map.get(i, i))
 
-    # Use plain dict to ensure PyYAML can represent it; Python 3.7+ preserves insertion order
+    # 使用普通 dict 确保 PyYAML 可以表示它; Python 3.7+ 保留插入顺序
     output_mapping: Dict[Any, Any] = {}
     for idx in selected_sorted:
         output_mapping[idx] = index_to_setting[idx]
@@ -455,7 +456,7 @@ def main() -> None:
             seed=args.seed,
         )
     else:
-        # Modes requiring global target size
+        # 需要 global target size 的模式
         if args.ratio is not None:
             if not (0.0 < args.ratio <= 1.0):
                 raise ValueError("--ratio must be in (0, 1]")

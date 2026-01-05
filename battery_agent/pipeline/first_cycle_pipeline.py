@@ -116,8 +116,8 @@ def first_cycle_pipeline(
 
         from utils.llm import generate_first_cycle_message
 
-        # TODO: need to concat following yaml settings
-        # round 1
+        # TODO: 需要连接以下 yaml 设置
+        # 第一轮 (round 1)
         if llm_configs['PROMPT']['WITH_FIGURE']:
             image_path = os.path.join(RESULTS_DIR, "plot", f"round_{round_index}_sub_{sub_idx}.png")
         else:
@@ -135,7 +135,7 @@ def first_cycle_pipeline(
                     multi_modal=multi_modal,
                     search_keys=SEARCH_KEYS,
                     round_index=round_index)
-        # other round
+        # 其他轮次 (other round)
         else:
             messages = generate_first_cycle_message(
                 new_params, context,
@@ -148,7 +148,7 @@ def first_cycle_pipeline(
         logger.info(f"[Info] Message generated.")
 
 
-        # Call api to get next round params
+        # 调用 API 获取下一轮参数
         logger.info(f"[Info] Calling LLM for params to update...")
         llm_response, param_groups_list = call_llm_for_params_to_update(
             mode="first_cycle",
@@ -167,7 +167,7 @@ def first_cycle_pipeline(
                 return
             time.sleep(3)
             logger.warning(f"[Warning] No valid parameter groups found.")
-            # retry
+            # 重试 (retry)
             llm_response, param_groups_list = call_llm_for_params_to_update(
                 mode="first_cycle",
                 messages=battery_agent_memory.get_messages_memory(),

@@ -26,7 +26,7 @@ def read_yaml(yaml_file_path):
 def run_with(pkey, scale_or_delta,  pvals):
     # pvals = base_params.copy()
     if "porosity" in pkey or "Bruggeman" in pkey:
-        # additive for porosity; direct set for Bruggeman if given as absolute
+        # 孔隙率 (porosity) 为 additive; Bruggeman 如果作为 absolute 给定则直接设置
         if "porosity" in pkey:
             pvals[pkey] = max(0.2, min(0.6, pvals[pkey] + scale_or_delta))
         else:
@@ -65,8 +65,8 @@ def make_cc(charge_c_rate: Number, charge_v_cut: Number, discharge_c_rate: Numbe
 
 def make_cccv(charge_c_rate: Number, charge_v_cut: Number, discharge_c_rate: Number, discharge_v_cut: Number, cycle_len: int = 1, rest: str | None = None):
     """
-    Classic CCCV charge: CC to v_max, then hold until current threshold (e.g. 'C/20' or '50 mA').
-    CV discharge: CC to voltage cut-off
+    Classic CCCV 充电: CC 到 v_max, 然后保持直到电流阈值 (e.g. 'C/20' 或 '50 mA')。
+    CV 放电: CC 到 voltage cut-off
     """
     return pb.Experiment([(
         "Rest for 1 second",
@@ -141,7 +141,7 @@ def get_all_periods(current, delta=0.01):
     new_periods.append(periods[-1])
     return new_periods
 
-# Example: apply one combo to a copy of your baseline parameters
+# 示例: 将一个 combo 应用于 baseline parameters 的副本
 def apply_combo(pv, combo):
     pv = pv.copy()
     # shorthand
@@ -160,11 +160,11 @@ def apply_combo(pv, combo):
     add("Negative electrode porosity", combo["εn"])
     add("Positive electrode porosity", combo["εp"])
 
-    # Bruggeman (electrolyte) — set absolute values
+    # Bruggeman (电解质) — 设置绝对值
     pv.update({"Negative electrode Bruggeman coefficient (electrolyte)": combo["bn"]})
     pv.update({"Positive electrode Bruggeman coefficient (electrolyte)": combo["bp"]})
 
-    # separator
+    # 隔膜 (separator)
     mul("Separator thickness [m]", combo["Ls"])
     return pv
 
@@ -186,8 +186,8 @@ def map_combo(combo):
 
 def run_experiment(model, param, experiment, cycle_idxs = [1], model_name='DFN', param_name='', other_comment='', axs=None):
     """
-    Run the battery experiment simulation.
-    Input model, param, experiment(protocols), the func would run the pybamm experiment, and plot curves.
+    运行电池实验仿真。
+    输入 model, param, experiment(protocols), 该函数将运行 pybamm experiment, 并绘制曲线。
     """
     # protocol
     detail_info = {}
@@ -348,7 +348,7 @@ def calculate_diff(ori_params, new_params, model, experiment, cycle_idx=1):
 
 models = {
     'SPM': pybamm.lithium_ion.SPM(options={
-        "SEI": "reaction limited",  # Ensure SEI model is enabled
+        "SEI": "reaction limited",  # 确保启用 SEI 模型
         "SEI film resistance": "distributed",
     }),
     'SPMe': pybamm.lithium_ion.SPMe(options={
@@ -370,7 +370,7 @@ to_sweep = {
     "Positive particle radius [m]": [0.5, 2.0],
     "Negative electrode thickness [m]": [0.75, 1.5],
     "Positive electrode thickness [m]": [0.75, 1.5],
-    "Negative electrode porosity": [-0.05, +0.05],  # additive change
+    "Negative electrode porosity": [-0.05, +0.05],  # 增量变化 (additive change)
     "Positive electrode porosity": [-0.05, +0.05],
     "Negative electrode Bruggeman coefficient (electrolyte)": [1.5, 2.0, 2.5],
     "Positive electrode Bruggeman coefficient (electrolyte)": [1.3, 1.8, 2.3],
@@ -430,11 +430,11 @@ for param_name  in all_paramsets:
                     # protocols = make_cc(charge_c_rate=charge_c_rate, charge_v_cut=v_max, discharge_c_rate=discharge_c_rate, discharge_v_cut=v_min, cycle_len=2)
                     protocols = make_cccv(charge_c_rate=charge_c_rate, charge_v_cut=v_max, discharge_c_rate=discharge_c_rate, discharge_v_cut=v_min, cycle_len=2)
                     # run_experiment(model, updated_params, protocols, cycle_idxs = [1], model_name='DFN', param_name=param_name, other_comment=f'({param_key}:{new_value} {discharge_c_rate}C)', axs=axs)
-                    # run the pybamm
+                    # 运行 pybamm
                     try:
                         fig, axs = plt.subplots(2, 1, figsize=(10, 10))
                         run_experiment(model, updated_params, protocols, cycle_idxs = [1], model_name='DFN', param_name=param_name, other_comment=f'({param_key}:{new_value} {discharge_c_rate}C)', axs=axs)
-                        # calculate difference of default setting and current setting, if small then skip
+                        # 计算默认设置和当前设置的差异，如果很小则跳过
                         losses = calculate_diff(param, updated_params, model, protocols)
                         if losses['Q_mape'] < 1:
                             print(f'Skipped {param_name} {param_key}:{new_value} {charge_c_rate} {discharge_c_rate}C due to small difference {losses}')
@@ -466,37 +466,37 @@ save_yaml(to_save, new_yaml_file_path)
 # multi change
 
 multi_combos = [
-    # 1.Max-power, manuf.-plausible
-	# Rationale: small particles + thin(ish) coatings + higher ε lowers both solid & ionic limits. 
+    # 1.最大功率, 制造合理 (manuf.-plausible)
+	# 理由: 小颗粒 + 薄涂层 + 更高的 ε 降低了固相和离子限制。
     dict(Rn=0.7, Rp=0.7, Ln=0.85, Lp=0.9, εn=+0.04, εp=+0.04, bn=1.5, bp=1.5, Ls=0.9),
-    # 2.Energy-leaning but still realistic (keep N/P)
-    # Tip: if this hurts N/P, nudge Ln up/down to keep N/P ≈ 1.1.
+    # 2.倾向能量但仍然现实 (保持 N/P)
+    # 提示: 如果这损害了 N/P, 上下微调 Ln 以保持 N/P ≈ 1.1.
 	dict(Rn=1.0, Rp=1.0, Ln=1.10, Lp=1.25, εn=-0.02, εp=-0.03, bn=1.7, bp=1.7, Ls=1.0),
-    # 3. Electrolyte-limited cathode (diagnostic)
-	# Rationale: exposes cathode-side ionic starvation at high C.
+    # 3. 电解质限制的正极 (诊断)
+	# 理由: 暴露高 C 率下的正极侧离子匮乏。
     dict(Rn=1.0, Rp=1.0, Ln=1.0, Lp=1.25, εn=0, εp=-0.05, bn=1.6, bp=2.0, Ls=1.2),
-    # 4.Solid-diffusion-limited (both sides)
-    # Clean probe of Rp effects without transport confounders.
+    # 4.固相扩散限制 (双侧)
+    # 清晰探测 Rp 效应，无传输混淆因素。
     dict(Rn=1.5, Rp=1.5, Ln=1.0, Lp=1.0, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
-    # 5.Anode-biased diffusion limit
-    # Good for catching anode diffusion limitations and plating risk at higher C.
+    # 5.负极偏置扩散限制
+    # 适合捕捉高 C 率下的负极扩散限制和析锂风险。
     dict(Rn=1.8, Rp=1.0, Ln=1.15, Lp=1.0, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
     # 6.Cathode-biased diffusion limit
     dict(Rn=1.0, Rp=1.8, Ln=1.0, Lp=1.15, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
-    # 7。High-ε / low-tortuosity (ionic-friendly)
-    # Slightly thicker coatings to offset energy loss from higher ε.
+    # 7. 高 ε / 低曲折度 (离子友好)
+    # 稍厚的涂层以抵消因较高 ε 导致的能量损失。
     dict(Rn=1.0, Rp=1.0, Ln=1.10, Lp=1.10, εn=+0.06, εp=+0.06, bn=1.5, bp=1.5, Ls=1.0),
-    # 8.Low-ε / high-tortuosity (worst-case ionic)
-    # Stress test for ionic transport and heat generation.
+    # 8. 低 ε / 高曲折度 (最差情况离子)
+    # 离子传输和发热的压力测试。
     dict(Rn=1.0, Rp=1.0, Ln=1.0, Lp=1.0, εn=-0.06, εp=-0.06, bn=2.0, bp=2.0, Ls=1.2),
 
     # 9. Asymmetric particles (fast anode / slow cathode)
     dict(Rn=0.7, Rp=1.4, Ln=1.0, Lp=1.1, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
     # 10. Asymmetric particles (slow anode / fast cathode)
     dict(Rn=1.4, Rp=0.7, Ln=1.1, Lp=1.0, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
-    # 11. Thin separator + thick electrodes (rate-assist)
+    # 11. 薄隔膜 + 厚电极 (倍率辅助)
     dict(Rn=1.0, Rp=1.0, Ln=1.20, Lp=1.25, εn=-0.02, εp=-0.03, bn=1.7, bp=1.7, Ls=0.85),
-    # 12. Thick separator + low-ε (ionic choke)
+    # 12. 厚隔膜 + 低 ε (离子阻塞)
     dict(Rn=1.0, Rp=1.0, Ln=1.10, Lp=1.10, εn=-0.04, εp=-0.04, bn=1.9, bp=1.9, Ls=1.5),
 ]
 

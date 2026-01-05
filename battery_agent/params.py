@@ -1,16 +1,16 @@
 initial_params = {
     "Nominal cell capacity [A.h]": 1.1,
-    # geometry ----------------------------------------------------
+    # geometry (几何结构) ----------------------------------------------------
     "Electrode width [m]": 0.0368,
     "Negative electrode thickness [m]": 6.70e-05,
     "Positive electrode thickness [m]": 8.70e-05,
-    # micro-structure --------------------------------------------
+    # micro-structure (微观结构) --------------------------------------------
     "Negative electrode active material volume fraction": 0.58,
     "Positive electrode active material volume fraction": 0.61,
-    # stoichiometric limits --------------------------------------
+    # stoichiometric limits (化学计量限制) --------------------------------------
     "Maximum concentration in negative electrode [mol.m-3]": 18500.0,
     "Maximum concentration in positive electrode [mol.m-3]": 48000.0,
-    # initial lithium fractions ----------------------------------
+    # initial lithium fractions (初始锂分数) ----------------------------------
     "Initial concentration in negative electrode [mol.m-3]": 17800.0,
     "Initial concentration in positive electrode [mol.m-3]": 21000.0,
 }

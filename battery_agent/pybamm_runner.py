@@ -98,7 +98,7 @@ def simulate_capacity(parameters,
 
     if not isinstance(options, dict):
         options = {
-                "SEI": "reaction limited",  # Ensure SEI model is enabled
+                "SEI": "reaction limited",  # 确保启用 SEI 模型
                 "SEI film resistance": "distributed",
             }
     models = {
@@ -118,7 +118,7 @@ def simulate_capacity(parameters,
         param.update(append_params, check_already_exists=False)
 
     if parameters:
-        # updata params
+        # 更新 params
         param.update(parameters)
 
 
@@ -131,7 +131,7 @@ def simulate_capacity(parameters,
 
 
     if not isinstance(experiment, pybamm.experiment.experiment.Experiment):
-        # default protocol for CALCE battery
+        # CALCE 电池的默认协议
         experiment = pybamm.Experiment([(
             "Rest for 120 second",
             "Charge at C/2 until 4.2 V",
@@ -142,7 +142,7 @@ def simulate_capacity(parameters,
             "Rest for 90 second",
         )] * 2)
 
-    # build simulation
+    # 构建 simulation
     sim = pybamm.Simulation(model,
                             parameter_values=param,
                             experiment=experiment)
@@ -186,27 +186,27 @@ def simulate_capacity(parameters,
                 raise ValueError("cycle_idxs is empty; cannot compute loss.")
             all_loss_metrics = []
             for cycle_idx in cycle_idxs:  
-                # compute only when requested; also safe-guard cycle_idxs
-                # TODO: can we compute loss for multiple cycles at once?
+                # 仅在请求时计算；并保护 cycle_idxs
+                # TODO: 我们可以一次计算多个周期的 loss 吗？
                 loss_metrics = calculate_loss(sim, ori_data, cycle_idx=cycle_idx)
                 all_loss_metrics.append(loss_metrics)
 
             parts.append(all_loss_metrics)
 
-            # dump loss
+            # 转储 loss
             loss_path = os.path.join(save_dir, "experiments.csv")
             settings = {k: param[k] for k in search_keys if k in param}
             current_timestamp = datetime.now().isoformat()
 
-            # Initialize a dictionary to store sums
+            # 初始化字典以存储总和
             sums = {key: 0 for key in all_loss_metrics[0].keys()}
 
-            # Sum up each key's values
+            # 对每个 key 的值求和
             for d in all_loss_metrics:
                 for key in d:
                     sums[key] += d[key]
 
-            # Calculate the mean for each key
+            # 计算每个 key 的平均值
             means = {key: sums[key] / len(all_loss_metrics) for key in sums}
 
             print("Means for each key:")
