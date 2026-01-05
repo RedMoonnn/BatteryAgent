@@ -108,45 +108,86 @@ graph TB
     style R fill:#fff9db,stroke:#fab005,stroke-width:2px
 ```
 
-#### 2. Agent 迭代核心 (Agent Inner Loop)
-展示单个 Agent 内部如何通过“观察-思考-执行”进行参数优化：
+#### 2. 核心运行机制对比 (Core Mechanisms Comparison)
+本项目包含两种核心“解题”模式：**LLM 智能体**（模仿人类科学家）和 **贝叶斯优化**（传统数学方法）。两者共用同一个物理仿真后端 (Physical Engine)，但“大脑”不同。
+
+**(A) BatteryAgent 工作流 (LLM-Driven)**
+Agent 像人类一样，通过看图、查阅知识库来推理参数变化方向。
 
 ```mermaid
 graph TD
     subgraph Environment [物理环境: PyBaMM]
-        Runner[pybamm_runner.py] <--> |求解方程| Engine((PyBaMM Engine))
+        Sim[simulation.py] <--> |求解方程| Engine((PyBaMM Engine))
     end
 
-    subgraph Perception [感知层: 观察与对比]
-        Plot[plot.py / data.py]
-        Runner --> |仿真数据| Plot
-        Real((真实曲线数据)) --> |对比误差| Plot
-        Plot --> |生成| Img[多模态视觉图片]
+    subgraph Perception [感知层]
+        Ana[analysis.py]
+        Sim --> |仿真数据| Ana
+        Real((真实曲线数据)) --> |计算 RMSE| Ana
+        Ana --> |绘制| Img[多模态视觉图片]
+        Ana --> |生成| Text[误差数值描述]
     end
 
-    subgraph Cognition [认知层: LLM 思考与决策]
-        LLM[utils/llm.py]
-        Memory[(记忆模块: memory.jsonl)] --> LLM
-        Knowledge{物理化学知识库} --> LLM
-        Img --> |视觉输入| LLM
-        Plot --> |误差数值描述| LLM
+    subgraph Cognition [认知层: LLM Brain]
+        Agent[agent.py]
+        Memory[(记忆模块: memory.jsonl)] --> Agent
+        Knowledge{物理化学知识库} -.-> Agent
+        Img --> |视觉输入| Agent
+        Text --> |文本输入| Agent
         
-        LLM <--> |Prompt 交互| GPT((GPT/Claude))
+        Agent <--> |Prompt 交互| GPT((GPT/Claude))
     end
 
-    subgraph Action [执行层: 参数更新]
-        Next[更新电池参数]
-        LLM --> |推理建议| Next
-        Next --> |进入下一轮| Runner
+    subgraph Action [执行层]
+        Next[解析参数建议]
+        Agent --> |输出 JSON| Next
+        Next --> |更新 Config| Sim
     end
 
-    %% 样式美化
     style Engine fill:#fff0f6,stroke:#f06595,stroke-dasharray: 5 5
     style GPT fill:#fff0f6,stroke:#f06595,stroke-dasharray: 5 5
-    style LLM fill:#e7f5ff,stroke:#228be6,stroke-width:2px
+    style Agent fill:#e7f5ff,stroke:#228be6,stroke-width:2px
+    style Ana fill:#e7f5ff,stroke:#228be6,stroke-width:2px
     style Next fill:#fff4e6,stroke:#fd7e14,stroke-width:2px
-    style Memory fill:#f3f0ff,stroke:#7950f2
-    style Knowledge fill:#fff9db,stroke:#f08c00
+```
+
+**(B) Baseline 工作流 (Bayesian Optimization)**
+传统的黑盒优化方法，将仿真器视为一个函数 $f(x)$，通过高斯过程回归来猜测最优解。
+
+```mermaid
+graph TD
+    subgraph Optimizer [优化器 Brain]
+        Ax["AxClient (Bayesian Generator)"]
+        GP["Gaussian Process Model"]
+        Ax <--> GP
+    end
+
+    subgraph BlackBox [黑盒函数封装]
+        BB[black_box.py]
+        Ax --> |建议参数 x| BB
+        BB --> |返回 Loss y| Ax
+    end
+
+    subgraph Shared_Engine [共享物理引擎]
+        Sim_B[battery_agent/simulation.py]
+        Engine_B((PyBaMM Engine))
+        
+        BB --> |调用| Sim_B
+        Sim_B <--> Engine_B
+    end
+    
+    subgraph Evaluation [评估]
+        LossFn[LossFactory]
+        Real_B((真实数据))
+        
+        Sim_B --> |输出| Data
+        Data & Real_B --> LossFn
+        LossFn --> |y = -RMSE| BB
+    end
+
+    style Optimizer fill:#f3f0ff,stroke:#7950f2,stroke-width:2px
+    style Shared_Engine fill:#fff9db,stroke:#fab005,stroke-dasharray: 5 5
+    style BB fill:#e9ecef,stroke:#495057
 ```
 
 ---

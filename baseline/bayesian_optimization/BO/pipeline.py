@@ -12,7 +12,7 @@ from ax.service.ax_client import AxClient, ObjectiveProperties
 from utils.base import init_experiment
 from utils.bo import BOConfigManager, pbounds_to_ax_parameters
 from black_box import black_box_function
-from pybamm_runner import build_simulation, solve_simulation
+# from pybamm_runner import build_simulation, solve_simulation
 from utils.data import construct_sim_data
 
 time_stamp, RESULTS_DIR = init_experiment(code_dir="BO", SEED=1234)
