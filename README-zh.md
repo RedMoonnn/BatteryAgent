@@ -8,21 +8,24 @@
 BatteryAgent-BF58/
 ├── battery_agent/                 # [核心] Agent 的主要代码逻辑
 │   ├── configs/                   # 配置文件目录
-│   │   ├── exp.yaml               # 实验运行的全局配置（如结果输出路径、搜索轮数等）
+│   │   ├── exp.yaml               # 实验运行的全局配置
 │   │   └── default_params.yaml    # 默认电池参数配置
 │   ├── pipeline/                  # 业务流程控制
 │   │   ├── first_cycle_pipeline.py # "首圈拟合"任务的流程逻辑
 │   │   └── degradation_pipeline.py # "老化/寿命"任务的流程逻辑
 │   ├── utils/                     # 工具模块
-│   │   ├── llm.py                 # LLM 接口封装（生成 Prompt、调用 GPT/Claude 等）
 │   │   ├── exp.py                 # 实验记录与文件操作工具
 │   │   ├── data.py                # 数据处理工具
-│   │   └── plot.py                # 绘图工具（画出电压/容量曲线供 Agent 观察）
+│   │   └── plot.py                # 绘图工具
+│   ├── agent.py                   # [New] Agent 类：封装 LLM 交互与 Prompt 管理
+│   ├── analysis.py                # [New] 分析模块：负责计算 Metrics 和 绘图
+│   ├── simulation.py              # [New] 仿真模块：PyBaMM 执行器 (纯函数式)
+│   ├── schemas.py                 # [New] 数据契约：定义 Config 和 Result 对象
+│   ├── constants.py               # [New] 全局常量：参数名、默认配置等
 │   ├── pipeline.py                # 单个任务的入口脚本（被 run_exp.py 调用）
-│   ├── memory.py                  # Agent 的记忆模块（存储之前的尝试记录）
+│   ├── memory.py                  # Agent 的记忆模块
 │   ├── params.py                  # 定义电池参数的物理意义和范围
-│   ├── prompt.yaml                # [重要] 所有的 Prompt 模板都存在这里
-│   └── pybamm_runner.py           # PyBaMM 仿真器的封装（Agent 的"执行手"）
+│   └── prompt.yaml                # [重要] 所有的 Prompt 模板
 │
 ├── generate_simulated_data/       # [造题] 用于生成测试数据的代码
 │   ├── generate_params.py         # 随机生成不同的电池内部参数组合（首圈）
@@ -69,85 +72,81 @@ BatteryAgent-BF58/
 
 ### 🏗️ 项目架构图 (Project Architecture)
 
-以下流程图展示了从数据生成、实验调度到 Agent 内部闭环推理的完整架构：
+为了更直观地理解本项目，我们将其拆分为 **系统运行全景** 和 **Agent 迭代核心** 两个视图：
+
+#### 1. 系统运行全景 (System Overview)
+展示从数据生成到实验运行的完整生命周期：
 
 ```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#ffcc00', 'edgeLabelBackground':'#ffffff', 'tertiaryColor': '#f4f4f4'}}}%%
+graph TB
+    subgraph Setup [配置与准备]
+        C1[configs/exp.yaml] --> PC[参数与环境配置]
+        C2[prompt.yaml] --> PC
+        DS[generate_simulated_data] --> |生成| TC[测试用例 YAML]
+    end
+
+    subgraph Execution [多进程运行]
+        R[run_exp.py 入口] --> |调度| P1[Pipeline 进程 1]
+        R --> |调度| P2[Pipeline 进程 2]
+        R --> |调度| PN[...]
+        
+        PC --> R
+        TC --> R
+    end
+
+    subgraph Evaluation [评估与产出]
+        P1 & P2 & PN --> |对比结果| Res[exp_results]
+        Res --> Plot[对比曲线图 .png]
+        Res --> Log[运行日志 .jsonl]
+        B[Baseline: BO / CMA-ES] -.-> |基准对比| Res
+    end
+
+    %% 样式定义
+    style Setup fill:#f0f4ff,stroke:#5c7cfa,stroke-width:2px
+    style Execution fill:#f8f9fa,stroke:#adb5bd,stroke-width:2px
+    style Evaluation fill:#ebfbee,stroke:#40c057,stroke-width:2px
+    style R fill:#fff9db,stroke:#fab005,stroke-width:2px
+```
+
+#### 2. Agent 迭代核心 (Agent Inner Loop)
+展示单个 Agent 内部如何通过“观察-思考-执行”进行参数优化：
+
+```mermaid
 graph TD
-    %% Styles
-    classDef file fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
-    classDef process fill:#fff3e0,stroke:#ff6f00,stroke-width:2px;
-    classDef core fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
-    classDef ext fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,stroke-dasharray: 5 5;
+    subgraph Environment [物理环境: PyBaMM]
+        Runner[pybamm_runner.py] <--> |求解方程| Engine((PyBaMM Engine))
+    end
 
-    subgraph "Data Preparation (数据准备)"
-        ScriptGen[generate_simulated_data]:::file
-        Params[Parameters / SEI Settings]:::file
-        OutputYaml[Output YAML\n(Simulated Data)]:::file
+    subgraph Perception [感知层: 观察与对比]
+        Plot[plot.py / data.py]
+        Runner --> |仿真数据| Plot
+        Real((真实曲线数据)) --> |对比误差| Plot
+        Plot --> |生成| Img[多模态视觉图片]
+    end
+
+    subgraph Cognition [认知层: LLM 思考与决策]
+        LLM[utils/llm.py]
+        Memory[(记忆模块: memory.jsonl)] --> LLM
+        Knowledge{物理化学知识库} --> LLM
+        Img --> |视觉输入| LLM
+        Plot --> |误差数值描述| LLM
         
-        ScriptGen -->|Generates| Params
-        ScriptGen -->|Saves| OutputYaml
+        LLM <--> |Prompt 交互| GPT((GPT/Claude))
     end
 
-    subgraph "Execution Entry (执行入口)"
-        RunExp[run_exp.py\n(Multiprocessing Manager)]:::process
-        OutputYaml -->|Input| RunExp
-        Config[configs/exp.yaml]:::file -->|Config| RunExp
+    subgraph Action [执行层: 参数更新]
+        Next[更新电池参数]
+        LLM --> |推理建议| Next
+        Next --> |进入下一轮| Runner
     end
 
-    subgraph "Battery Agent (智能体核心)"
-        PipelineEntry[battery_agent/pipeline.py]:::process
-        
-        subgraph "Pipeline Logic (业务流程)"
-            Select{Task Type}
-            P_First[first_cycle_pipeline.py]:::core
-            P_Deg[degradation_pipeline.py]:::core
-        end
-
-        subgraph "Agent Cycle (闭环迭代)"
-            Sim[pybamm_runner.py\n(Simulation)]:::core
-            Plot[utils/plot.py\n(Visualization & Loss)]:::core
-            Memory[memory.py\n(History Tracking)]:::core
-            LLM_If[utils/llm.py\n(LLM Interface)]:::core
-            Prompt[prompt.yaml\n(Knowledge & Templates)]:::file
-        end
-    end
-
-    subgraph "External/Baselines (外部依赖与基准)"
-        PyBaMM((PyBaMM Engine)):::ext
-        LLM_API((LLM API\nGPT/Claude)):::ext
-        Base_BO[Baseline: Bayesian Opt]:::process
-        Base_CMA[Baseline: CMA-ES]:::process
-    end
-
-    %% Flow Connections
-    RunExp -->|Spawns| PipelineEntry
-    PipelineEntry --> Select
-    Select -->|First Cycle| P_First
-    Select -->|Degradation| P_Deg
-
-    %% Inner Loop Connections
-    P_First & P_Deg -->|1. Request Sim| Sim
-    Sim -->|Calls| PyBaMM
-    PyBaMM -->|Return Data| Sim
-    
-    Sim -->|2. Sim Data| Plot
-    Plot -->|3. Error Analysis| P_First
-    Plot -->|Visuals| Memory
-    
-    P_First & P_Deg -->|4. Context| LLM_If
-    Memory -->|History| LLM_If
-    Prompt -->|Templates| LLM_If
-    
-    LLM_If -->|Request| LLM_API
-    LLM_API -->|Response| LLM_If
-    
-    LLM_If -->|5. New Params| P_First & P_Deg
-    P_First & P_Deg -->|Loop| Sim
-
-    %% Baseline Connections
-    OutputYaml -.->|Also inputs to| Base_BO
-    OutputYaml -.->|Also inputs to| Base_CMA
+    %% 样式美化
+    style Engine fill:#fff0f6,stroke:#f06595,stroke-dasharray: 5 5
+    style GPT fill:#fff0f6,stroke:#f06595,stroke-dasharray: 5 5
+    style LLM fill:#e7f5ff,stroke:#228be6,stroke-width:2px
+    style Next fill:#fff4e6,stroke:#fd7e14,stroke-width:2px
+    style Memory fill:#f3f0ff,stroke:#7950f2
+    style Knowledge fill:#fff9db,stroke:#f08c00
 ```
 
 ---
