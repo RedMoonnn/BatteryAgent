@@ -10,14 +10,14 @@ import torch
 
 
 class ConfigManager:
-    """Simplified configuration manager for the Filter Framework"""
+    """Filter Framework 的简化配置管理器"""
 
     def __init__(self, config_dir: str = "configs"):
         self.config_dir = config_dir
         self.config = self._load_config()
 
     def _load_config(self) -> Dict[str, Any]:
-        """Load configuration from YAML file"""
+        """从 YAML 文件加载配置"""
         if not os.path.exists(self.config_dir):
             raise FileNotFoundError(
                 f"Config file not found: {self.config_dir}")
@@ -32,7 +32,7 @@ class ConfigManager:
         return config
 
     def get(self, key: str, default: Any = None) -> Any:
-        """Get configuration value by key (supports nested keys with dot notation)"""
+        """通过 key 获取配置值 (支持使用点号表示的嵌套 keys)"""
         keys = key.split('.')
         value = self.config
 
@@ -56,7 +56,7 @@ class ConfigManager:
     #     current[keys[-1]] = value
 
     def get_all_configs(self) -> Dict[str, Any]:
-        """Get all configurations"""
+        """获取所有配置"""
         return self.config
 
 

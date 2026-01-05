@@ -1,21 +1,21 @@
 import pybamm
 
-# {# 1) Loss of Lithium Inventory (LLI) by continuous SEI growth
+# {# 1) 由于持续 SEI 生长导致的锂库存损失 (LLI)
 # 'options' = {"SEI": "reaction limited", "SEI film resistance": "distributed"}
 # 'overrides' = {
-#   "SEI reaction exchange current density [A.m-2]": {"op": "mul", "value": 2.0},  # faster growth
+#   "SEI reaction exchange current density [A.m-2]": {"op": "mul", "value": 2.0},  # 更快的生长
 # }}, 
-# {# 2) Impedance rise due to resistive SEI thickening
+# {# 2) 由于电阻性 SEI 增厚导致的阻抗上升
 # 'options' = {"SEI": "reaction limited", "SEI film resistance": "distributed"}
 # 'overrides' = {
-#   "SEI resistivity [Ohm.m]": {"op": "mul", "value": 5.0} ,  # thicker/more resistive film
+#   "SEI resistivity [Ohm.m]": {"op": "mul", "value": 5.0} ,  # 更厚/阻性更强的膜
 # }},
-# {# 3) Calendar aging at rest (diffusion-limited SEI)
+# {# 3) 静置日历老化 (扩散受限的 SEI)
 # 'options' = {"SEI": "reaction limited", "SEI film resistance": "distributed"}
 # 'overrides' = {
-#   "Outer SEI solvent diffusivity [m2.s-1]": {"op": "mul", "value": 0.2} ,  # transport bottleneck
+#   "Outer SEI solvent diffusivity [m2.s-1]": {"op": "mul", "value": 0.2} ,  # 传输瓶颈
 # }},
-# {# 4) Temperature-Stressed Calendar Aging
+# {# 4) 温度应力日历老化
 # 'options' = {"SEI": "reaction limited", "SEI film resistance": "distributed"}
 # 'overrides' = {
 
@@ -23,10 +23,10 @@ import pybamm
 #   "SEI reaction exchange current density [A.m-2]": {"op": "mul", "value": 2 },  # (45 °C)
 
 # }},
-# {#5) High-SOC accelerated aging (stronger driving force near top of charge)
+# {#5) 高 SOC 加速老化 (在充电顶部有更强的驱动力)
 # 'options' = {"SEI": "reaction limited", "SEI film resistance": "distributed"}
 # 'overrides' = {
-#   "Inner SEI open-circuit potential [V]":  {"op": "add", "value": -0.02 },  # more driving force at high SOC
+#   "Inner SEI open-circuit potential [V]":  {"op": "add", "value": -0.02 },  # 在高 SOC 时驱动力更强
 # }}
 
 
@@ -48,13 +48,13 @@ def get_values(updated_params, overrides):
 
 override_list = [
     {
-    "SEI reaction exchange current density [A.m-2]": {"op": "mul", "value": 2.0},  # faster growth
+    "SEI reaction exchange current density [A.m-2]": {"op": "mul", "value": 2.0},  # 更快的生长
     },
     {
-    "SEI resistivity [Ohm.m]": {"op": "mul", "value": 5.0} ,  # thicker/more resistive film
+    "SEI resistivity [Ohm.m]": {"op": "mul", "value": 5.0} ,  # 更厚/阻性更强的膜
     },
     {
-    "SEI solvent diffusivity [m2.s-1]": {"op": "mul", "value": 0.2} ,  # transport bottleneck
+    "SEI solvent diffusivity [m2.s-1]": {"op": "mul", "value": 0.2} ,  # 传输瓶颈
     },
     {
     "Initial temperature [K]": {"op": "set", "value": 318.15 },  # (45 °C)
@@ -62,7 +62,7 @@ override_list = [
     "SEI reaction exchange current density [A.m-2]": {"op": "mul", "value": 2 },  # (45 °C)
     },
     {
-    "SEI open-circuit potential [V]":  {"op": "add", "value": -0.02 },  # more driving force at high SOC
+    "SEI open-circuit potential [V]":  {"op": "add", "value": -0.02 },  # 在高 SOC 时驱动力更强
     }
 ]
 
@@ -94,7 +94,7 @@ if __name__ == "__main__":
                 # protocols = make_cc(charge_c_rate=charge_c_rate, charge_v_cut=v_max, discharge_c_rate=discharge_c_rate, discharge_v_cut=v_min, cycle_len=2)
                 protocols = make_cccv(charge_c_rate=charge_c_rate, charge_v_cut=v_max, discharge_c_rate=discharge_c_rate, discharge_v_cut=v_min, cycle_len=200)
                 # run_experiment(model, updated_params, protocols, cycle_idxs = [1], model_name='DFN', param_name=param_name, other_comment=f'({param_key}:{new_value} {discharge_c_rate}C)', axs=axs)
-                # run the pybamm
+                # 运行 pybamm
                 try:
                     fig, axs = plt.subplots(2, 1, figsize=(10, 10))
                     run_experiment(model, updated_params, protocols, cycle_idxs = [1, 99, 199], model_name='DFN', param_name=param_name, other_comment=f'(id:{oid} {charge_c_rate}-{discharge_c_rate}C)', axs=axs)

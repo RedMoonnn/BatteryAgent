@@ -24,15 +24,15 @@ class CapacityLoss(BaseLoss):
         calculate_cycles = kwargs.get('calculate_cycles', [1])
         for cycle in calculate_cycles:
             cycle_str = f"cycle_{cycle}"
-            # get real capacity
+            # 获取真实容量
             if experiment_type == 'sim_vs_sim':
                 real_capacity = real_data[cycle_str]['capacity_in_Ah']
             elif experiment_type == 'real_vs_sim':
                 real_capacity = real_data['formatted_cycle_data'][cycle_str][
                     'capacity_in_Ah']
-            # get sim capacity
+            # 获取模拟容量
             sim_capacity = sim_data[cycle_str]['capacity_in_Ah']
-            # calculate loss
+            # 计算损失
             if 'rmse' in calculate_type:
                 loss[cycle_str]['rmse'] = self.calculate_rmse(
                     [real_capacity], [sim_capacity])

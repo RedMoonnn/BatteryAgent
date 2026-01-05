@@ -11,7 +11,7 @@ Number = Union[int, float]
 
 
 def save_yaml(data, new_yaml_file_path):
-    # Write the modified data back to a YAML file
+    # 将修改后的数据写回 YAML 文件
     with open(new_yaml_file_path, 'w') as yaml_file:
         yaml.dump(data, yaml_file, default_flow_style=False)
 
@@ -446,7 +446,7 @@ for param_name  in all_paramsets:
                             fig.savefig(f'./output/simulated/{id}_{param_name}_{param_key}_{new_value}_{charge_c_rate}_{discharge_c_rate}C.png')
                     except Exception as e:
                         print(f'{param_name} {param_key}:{new_value} {charge_c_rate} {discharge_c_rate}C failed: {e}')
-                        # skip this setting
+                        # 跳过此设置
                     # print(protocols)
                     
                 # if is_save:
@@ -481,7 +481,7 @@ multi_combos = [
     # 5.负极偏置扩散限制
     # 适合捕捉高 C 率下的负极扩散限制和析锂风险。
     dict(Rn=1.8, Rp=1.0, Ln=1.15, Lp=1.0, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
-    # 6.Cathode-biased diffusion limit
+    # 6.正极偏置扩散限制 (Cathode-biased diffusion limit)
     dict(Rn=1.0, Rp=1.8, Ln=1.0, Lp=1.15, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
     # 7. 高 ε / 低曲折度 (离子友好)
     # 稍厚的涂层以抵消因较高 ε 导致的能量损失。
@@ -490,9 +490,9 @@ multi_combos = [
     # 离子传输和发热的压力测试。
     dict(Rn=1.0, Rp=1.0, Ln=1.0, Lp=1.0, εn=-0.06, εp=-0.06, bn=2.0, bp=2.0, Ls=1.2),
 
-    # 9. Asymmetric particles (fast anode / slow cathode)
+    # 9. 不对称颗粒 (快负极/慢正极) (Asymmetric particles (fast anode / slow cathode))
     dict(Rn=0.7, Rp=1.4, Ln=1.0, Lp=1.1, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
-    # 10. Asymmetric particles (slow anode / fast cathode)
+    # 10. 不对称颗粒 (慢负极/快正极) (Asymmetric particles (slow anode / fast cathode))
     dict(Rn=1.4, Rp=0.7, Ln=1.1, Lp=1.0, εn=0, εp=0, bn=1.7, bp=1.7, Ls=1.0),
     # 11. 薄隔膜 + 厚电极 (倍率辅助)
     dict(Rn=1.0, Rp=1.0, Ln=1.20, Lp=1.25, εn=-0.02, εp=-0.03, bn=1.7, bp=1.7, Ls=0.85),
@@ -536,7 +536,7 @@ for param_name  in all_paramsets:
                 updated_params = apply_combo(param.copy(), combo)
                 protocols = make_cccv(charge_c_rate=charge_c_rate, charge_v_cut=v_max, discharge_c_rate=discharge_c_rate, discharge_v_cut=v_min, cycle_len=2)
                 # run_experiment(model, updated_params, protocols, cycle_idxs = [1], model_name='DFN', param_name=param_name, other_comment=f'({param_key}:{new_value} {discharge_c_rate}C)', axs=axs)
-                # run the pybamm
+                # 运行 pybamm
                 fig, axs = plt.subplots(2, 1, figsize=(10, 10))
                 try:
                     run_experiment(model, updated_params, protocols, cycle_idxs = [1], model_name='DFN', param_name=param_name, other_comment=f'({discharge_c_rate}C)', axs=axs)

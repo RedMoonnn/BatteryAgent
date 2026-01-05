@@ -86,9 +86,9 @@ def run_bo_real_vs_sim(configs: BOConfigManager):
         for exp_idx in tqdm(range(1, configs.get("BO.BO_search_trials") + 1)):
             logger.info(f"[INFO] Trial {exp_idx} started.")
 
-            # INFO:
-            # exp_idx used to record the experiment index in the loop
-            # trial_index used to record the trial index in ax_client
+            # 信息:
+            # exp_idx 用于记录循环中的实验索引
+            # trial_index 用于记录 ax_client 中的试验索引
             parameterization, trial_index = ax_client.get_next_trial()
             parameterization_truth = {
                 k: (v / scale_factor)
@@ -98,7 +98,7 @@ def run_bo_real_vs_sim(configs: BOConfigManager):
                 f"[INFO] Parameterization Truth [Trial {exp_idx}]: {parameterization_truth}"
             )
 
-            # Local evaluation here can be replaced with deployment to external system.
+            # 这里的本地评估可以替换为部署到外部系统。
             # 调用黑盒函数，计算目标值
             objective_value, loss_list, total_loss = black_box_function(
                 exp_idx, configs, time_stamp, parameterization, name_mapping,
@@ -210,9 +210,9 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
         for exp_idx in tqdm(range(1, configs.get("BO.BO_search_trials") + 1)):
             logger.info(f"[INFO] Trial {exp_idx} started.")
 
-            # INFO:
-            # exp_idx used to record the experiment index in the loop
-            # trial_index used to record the trial index in ax_client
+            # 信息:
+            # exp_idx 用于记录循环中的实验索引
+            # trial_index 用于记录 ax_client 中的试验索引
             parameterization, trial_index = ax_client.get_next_trial()
             parameterization_truth = {
                 k: (v / scale_factor)

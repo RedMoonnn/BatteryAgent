@@ -19,28 +19,28 @@ class VoltageLoss(BaseLoss):
         print(f"[INFO] [{self.loss_name}] kwargs: {kwargs}")
         experiment_type = kwargs.get('experiment_type', 'sim_vs_sim')
 
-        # TODO: more loss types
+        # TODO: 更多损失类型
         loss = defaultdict(dict)
         calculate_type = kwargs.get('calculate_type', ['rmse', 'mape'])
         calculate_cycles = kwargs.get('calculate_cycles', [1])
         for cycle in calculate_cycles:
             cycle_str = f"cycle_{cycle}"
-            # get real voltage
+            # 获取真实电压
             if experiment_type == 'sim_vs_sim':
                 real_voltage = real_data[cycle_str]['voltage_in_V']
             elif experiment_type == 'real_vs_sim':
                 real_voltage = real_data['formatted_cycle_data'][cycle_str][
                     'voltage_in_V']
-            # get sim voltage
+            # 获取模拟电压
             sim_voltage = sim_data[cycle_str]['voltage_in_V']
 
-            # interpolate voltage
+            # 插值电压
             real_time = real_data[cycle_str]['time_in_s']
             sim_time = sim_data[cycle_str]['time_in_s']
             real_voltage = self.interpolate_curve(real_time, real_voltage, interpolate_num=None, is_plot=False, interpolate_method='PCHIP')
             sim_voltage = self.interpolate_curve(sim_time, sim_voltage, interpolate_num=None, is_plot=False, interpolate_method='PCHIP')
 
-            # calculate loss
+            # 计算损失
             if 'rmse' in calculate_type:
                 loss[cycle_str]['rmse'] = self.calculate_rmse(
                     real_voltage, sim_voltage)

@@ -11,7 +11,7 @@ class BOConfigManager(ConfigManager):
         for param, bounds in self.get("BO.pbounds").items():
             pbounds_range[param] = (bounds["min"], bounds["max"])
 
-        # TODO: use the set method to save the pbounds_range
+        # TODO: 使用 set 方法保存 pbounds_range
         # self.set("BO.pbounds_range", pbounds_range)
 
         return pbounds_range

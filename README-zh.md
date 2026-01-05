@@ -8,7 +8,8 @@
 BatteryAgent-BF58/
 ├── battery_agent/                 # [核心] Agent 的主要代码逻辑
 │   ├── configs/                   # 配置文件目录
-│   │   └── exp.yaml               # 实验运行的全局配置（如结果输出路径、搜索轮数等）
+│   │   ├── exp.yaml               # 实验运行的全局配置（如结果输出路径、搜索轮数等）
+│   │   └── default_params.yaml    # 默认电池参数配置
 │   ├── pipeline/                  # 业务流程控制
 │   │   ├── first_cycle_pipeline.py # "首圈拟合"任务的流程逻辑
 │   │   └── degradation_pipeline.py # "老化/寿命"任务的流程逻辑
@@ -24,11 +25,31 @@ BatteryAgent-BF58/
 │   └── pybamm_runner.py           # PyBaMM 仿真器的封装（Agent 的"执行手"）
 │
 ├── generate_simulated_data/       # [造题] 用于生成测试数据的代码
-│   ├── generate_params.py         # 随机生成不同的电池内部参数组合
+│   ├── generate_params.py         # 随机生成不同的电池内部参数组合（首圈）
+│   ├── generate_sei.py            # 生成老化（SEI膜生长）相关的测试数据
+│   ├── filter_settings.py         # 筛选生成的参数组合，确保差异性
 │   └── output/                    # 存放生成好的“考题”（YAML 格式）
 │
-├── baseline/                      # 基准算法（用于对比效果，如随机搜索、贝叶斯优化）
-├── script/                        # 辅助脚本
+├── baseline/                      # 基准算法（用于对比效果）
+│   ├── bayesian_optimization/     # 首圈拟合的贝叶斯优化实现
+│   ├── bayesian_optimization_degredation/ # 老化任务的贝叶斯优化实现
+│   ├── bayesian_optimization_real/# 真实数据的贝叶斯优化
+│   ├── cma_es/                    # CMA-ES 进化策略算法
+│   └── cma_es_single/             # 单参数优化的 CMA-ES 实现
+│
+├── script/                        # 辅助 Shell 脚本
+│   ├── run_first_cycle.sh         # 运行首圈拟合实验的脚本
+│   └── run_degradation.sh         # 运行老化拟合实验的脚本
+│
+├── plan/                          # 项目规划与笔记文档
+│   ├── plan.md                    # 整体计划
+│   └── ...
+│
+├── docs/                          # 详细文档
+│   └── first_cycle_pipeline_explained.md
+│
+├── exp_results/                   # [自动生成] 实验结果存放目录
+│
 ├── run_exp.py                     # [入口] 批量运行实验的主程序
 └── requirements.txt               # Python 依赖列表
 ```
@@ -45,6 +66,89 @@ BatteryAgent-BF58/
     - **Step 3 思考**: 将曲线差异、历史记录填入 `prompt.yaml` 的模板，发送给 LLM (`utils/llm.py`)。
     - **Step 4 决策**: LLM 返回建议修改的参数（如“减小颗粒半径”）。
     - **Step 5 执行**: 更新参数，进入下一轮循环。
+
+### 🏗️ 项目架构图 (Project Architecture)
+
+以下流程图展示了从数据生成、实验调度到 Agent 内部闭环推理的完整架构：
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#ffcc00', 'edgeLabelBackground':'#ffffff', 'tertiaryColor': '#f4f4f4'}}}%%
+graph TD
+    %% Styles
+    classDef file fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef process fill:#fff3e0,stroke:#ff6f00,stroke-width:2px;
+    classDef core fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    classDef ext fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,stroke-dasharray: 5 5;
+
+    subgraph "Data Preparation (数据准备)"
+        ScriptGen[generate_simulated_data]:::file
+        Params[Parameters / SEI Settings]:::file
+        OutputYaml[Output YAML\n(Simulated Data)]:::file
+        
+        ScriptGen -->|Generates| Params
+        ScriptGen -->|Saves| OutputYaml
+    end
+
+    subgraph "Execution Entry (执行入口)"
+        RunExp[run_exp.py\n(Multiprocessing Manager)]:::process
+        OutputYaml -->|Input| RunExp
+        Config[configs/exp.yaml]:::file -->|Config| RunExp
+    end
+
+    subgraph "Battery Agent (智能体核心)"
+        PipelineEntry[battery_agent/pipeline.py]:::process
+        
+        subgraph "Pipeline Logic (业务流程)"
+            Select{Task Type}
+            P_First[first_cycle_pipeline.py]:::core
+            P_Deg[degradation_pipeline.py]:::core
+        end
+
+        subgraph "Agent Cycle (闭环迭代)"
+            Sim[pybamm_runner.py\n(Simulation)]:::core
+            Plot[utils/plot.py\n(Visualization & Loss)]:::core
+            Memory[memory.py\n(History Tracking)]:::core
+            LLM_If[utils/llm.py\n(LLM Interface)]:::core
+            Prompt[prompt.yaml\n(Knowledge & Templates)]:::file
+        end
+    end
+
+    subgraph "External/Baselines (外部依赖与基准)"
+        PyBaMM((PyBaMM Engine)):::ext
+        LLM_API((LLM API\nGPT/Claude)):::ext
+        Base_BO[Baseline: Bayesian Opt]:::process
+        Base_CMA[Baseline: CMA-ES]:::process
+    end
+
+    %% Flow Connections
+    RunExp -->|Spawns| PipelineEntry
+    PipelineEntry --> Select
+    Select -->|First Cycle| P_First
+    Select -->|Degradation| P_Deg
+
+    %% Inner Loop Connections
+    P_First & P_Deg -->|1. Request Sim| Sim
+    Sim -->|Calls| PyBaMM
+    PyBaMM -->|Return Data| Sim
+    
+    Sim -->|2. Sim Data| Plot
+    Plot -->|3. Error Analysis| P_First
+    Plot -->|Visuals| Memory
+    
+    P_First & P_Deg -->|4. Context| LLM_If
+    Memory -->|History| LLM_If
+    Prompt -->|Templates| LLM_If
+    
+    LLM_If -->|Request| LLM_API
+    LLM_API -->|Response| LLM_If
+    
+    LLM_If -->|5. New Params| P_First & P_Deg
+    P_First & P_Deg -->|Loop| Sim
+
+    %% Baseline Connections
+    OutputYaml -.->|Also inputs to| Base_BO
+    OutputYaml -.->|Also inputs to| Base_CMA
+```
 
 ---
 

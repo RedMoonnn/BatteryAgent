@@ -5,7 +5,7 @@ Filter settings from a YAML file by uniformly sampling across groups, preserving
 
 Usage examples:
 
-  - Uniform by parameter key (default), keep ~20% from each parameter key group:
+  - 按参数键均匀分布（默认），保留每个参数键组的大约 20%：
     python filter_settings.py \
       --input /share/project/XXXX-3/test/BatteryAgent/generate_simulated_data/output/simulated_data_setting_single.yaml \
       --output /share/project/XXXX-3/test/BatteryAgent/generate_simulated_data/output/simulated_data_setting_single.filtered.yaml \
@@ -13,24 +13,24 @@ Usage examples:
       --group-by parameter_key \
       --seed 42
 
-  - Uniform by parameter key and param_name composite, select exactly 200 total:
+  - 按参数键和参数名称的组合均匀分布，总共选择 200 个：
     python filter_settings.py \
       --num 200 \
       --group-by parameter_key+param_name
 
-  - Evenly sample by index (every k-th):
+  - 按索引均匀采样（每 k 个取一个）：
     python filter_settings.py --num 500 --mode index
 
-  - Keep a fixed number per param_name (balanced across c-rates and parameter keys):
+  - 每个 param_name 保留固定数量（在 c-rates 和 parameter keys 之间平衡）：
     python filter_settings.py \
       --input /share/project/XXXX-3/test/BatteryAgent/generate_simulated_data/output/simulated_data_setting_single.yaml \
       --mode per_param \
       --per-param-num 20
 
 Notes:
-  - The script preserves the original top-level YAML keys (indices) and their content exactly.
-  - For modes 'group' and 'index', specify exactly one of --num or --ratio.
-  - Default grouping is by the single key inside "parameter_change" (parameter_key).
+  - 脚本完全保留原始顶级 YAML 键（索引）及其内容。
+  - 对于 'group' 和 'index' 模式，必须指定 --num 或 --ratio 其中之一。
+  - 默认分组依据是 "parameter_change" 内的单个键 (parameter_key)。
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--input",
         required=True,
-        help="Path to input YAML mapping of index -> setting",
+        help="输入 YAML 的路径，映射 index -> setting",
     )
     parser.add_argument(
         "--output",
@@ -67,7 +67,7 @@ def parse_args() -> argparse.Namespace:
     size_group.add_argument(
         "--num",
         type=int,
-        help="Total number of settings to keep",
+        help="要保留的设置总数",
     )
     size_group.add_argument(
         "--ratio",
@@ -92,7 +92,7 @@ def parse_args() -> argparse.Namespace:
             "parameter_key+param_name",
         ],
         default="parameter_key",
-        help="当 --mode=group 时使用的 Grouping field",
+        help="当 --mode=group 时使用的分组字段",
     )
     parser.add_argument(
         "--per-param-num",
@@ -105,7 +105,7 @@ def parse_args() -> argparse.Namespace:
         "--seed",
         type=int,
         default=0,
-        help="Random seed for reproducibility",
+        help="用于复现的随机种子",
     )
     return parser.parse_args()
 
@@ -121,7 +121,7 @@ def load_yaml_mapping(path: str) -> Dict[int, Any]:
         try:
             idx = int(key)
         except (TypeError, ValueError):
-            # Keep as-is if non-numeric key
+            # 如果是非数字键，则保持原样
             idx = key  # type: ignore[assignment]
         normalized[idx] = value
     return normalized
@@ -185,7 +185,7 @@ def compute_target_counts_per_group(
     # 但不要超过每组中的可用项目。
     targets = {g: min(base, len(idxs)) for g, idxs in group_to_indices.items()}
 
-    # 计算优先级列表: 具有更多可用 headroom 的组首先获得剩余部分
+    # 计算优先级列表: 具有更多可用余量 (headroom) 的组首先获得剩余部分
     # headroom = available - allocated
     groups_by_headroom = sorted(
         group_to_indices.keys(),

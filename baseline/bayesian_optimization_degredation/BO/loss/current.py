@@ -19,29 +19,29 @@ class CurrentLoss(BaseLoss):
         print(f"[INFO] [{self.loss_name}] kwargs: {kwargs}")
         experiment_type = kwargs.get('experiment_type', 'sim_vs_sim')
 
-        # TODO: more loss types
+        # TODO: 更多损失类型
 
         loss = defaultdict(dict)
         calculate_type = kwargs.get('calculate_type', ['rmse', 'mape'])
         calculate_cycles = kwargs.get('calculate_cycles', [1])
         for cycle in calculate_cycles:
             cycle_str = f"cycle_{cycle}"
-            # get real current
+            # 获取真实电流
             if experiment_type == 'sim_vs_sim':
                 real_current = real_data[cycle_str]['current_in_A']
             elif experiment_type == 'real_vs_sim':
                 real_current = real_data['formatted_cycle_data'][cycle_str][
                     'current_in_A']
-            # get sim current
+            # 获取模拟电流
             sim_current = sim_data[cycle_str]['current_in_A']
             
-            # interpolate current
+            # 插值电流
             real_time = real_data[cycle_str]['time_in_s']
             sim_time = sim_data[cycle_str]['time_in_s']
             real_current = self.interpolate_curve(real_time, real_current, interpolate_num=None, is_plot=False, interpolate_method='PCHIP')
             sim_current = self.interpolate_curve(sim_time, sim_current, interpolate_num=None, is_plot=False, interpolate_method='PCHIP')
 
-            # calculate loss
+            # 计算损失
             if 'rmse' in calculate_type:
                 loss[cycle_str]['rmse'] = self.calculate_rmse(
                     real_current, sim_current)

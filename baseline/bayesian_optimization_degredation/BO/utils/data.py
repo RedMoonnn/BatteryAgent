@@ -126,27 +126,27 @@ import numpy as np
 
 
 def get_all_periods(current):
-    # Find the indices where the array is equal to zero
+    # 查找数组等于零的索引
     zero_indices = np.where(current == 0)[0]
 
-    # Initialize a list to store the periods
+    # 初始化一个列表来存储 periods
     periods = []
 
-    # Check if there are any zeros in the array
+    # 检查数组中是否有零
     if zero_indices.size > 0:
-        # Initialize the start index of the first period
+        # 初始化第一个 period 的开始索引
         start_idx = zero_indices[0]
 
-        # Iterate through the zero indices to find contiguous periods
+        # 遍历零索引以查找连续的 periods
         for i in range(1, len(zero_indices)):
             if zero_indices[i] != zero_indices[i - 1] + 1:
-                # End of a period
+                # period 结束
                 end_idx = zero_indices[i - 1]
                 periods.append((start_idx, end_idx))
-                # Start of a new period
+                # 新的 period 开始
                 start_idx = zero_indices[i]
 
-        # Append the last period
+        # 追加最后一个 period
         periods.append((start_idx, zero_indices[-1]))
 
     # Print the periods
