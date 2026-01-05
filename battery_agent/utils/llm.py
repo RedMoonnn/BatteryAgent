@@ -14,7 +14,7 @@ llm_configs = get_configs(config_type="llm", config_name="all")
 
 
 def get_prompt_template(prompt_name: str = "SYSTEM_PROMPT",
-                        prompt_path: str = "/data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/battery_agent/prompt.yaml"):
+                        prompt_path: str = os.path.join(os.path.dirname(os.path.dirname(__file__)), "prompt.yaml")) :
     with open(prompt_path, 'r', encoding='utf-8') as file:
         prompt = yaml.safe_load(file)
 
@@ -220,52 +220,9 @@ def call_llm(messages, response_format: str = "json_object"):
         return False, None
 
 
-from openai import AzureOpenAI
-from azure.identity import DefaultAzureCredential, ChainedTokenCredential, AzureCliCredential, get_bearer_token_provider
-import re
-import os
-
-def call_api(messages, temperature=1, response_format={"type": "json_object"}):
-    scope = "api://trapi/.default"
-    credential = get_bearer_token_provider(ChainedTokenCredential(
-        AzureCliCredential(),
-        DefaultAzureCredential(
-            exclude_cli_credential=True,
-            # Exclude other credentials we are not interested in.
-            exclude_environment_credential=True,
-            exclude_shared_token_cache_credential=True,
-            exclude_developer_cli_credential=True,
-            exclude_powershell_credential=True,
-            exclude_interactive_browser_credential=True,
-            exclude_visual_studio_code_credentials=True,
-            managed_identity_client_id=os.environ.get("DEFAULT_IDENTITY_CLIENT_ID"),
-        )
-    ), scope)
-
-    api_version = '2025-03-01-preview' # Ensure this is a valid API version see: XXXX
-    model_name = 'o3' # Ensure this is a valid model name
-    model_version = '2025-04-16' # Ensure this is a valid model version
-    deployment_name = re.sub(r'[^a-zA-Z0-9-_]', '', f'{model_name}_{model_version}') # If your Endpoint doesn't have harmonized deployment names, you can use the deployment name directly: see: XXXX
-    instance = 'gcr/shared' # See XXXX for the instance name, remove /openai (library adds it implicitly) 
-    endpoint = f'XXXX{instance}'
-
-    client = AzureOpenAI(
-        azure_endpoint=endpoint,
-        azure_ad_token_provider=credential,
-        api_version=api_version,
-    )
-
-    response = client.chat.completions.create(
-        model=deployment_name,
-        messages=messages,
-        temperature=temperature,
-        response_format=response_format
-    )
-
-    response_content = response.choices[0].message.content
-
-    # print(response_content)
-    return response_content
+# def call_api(messages, temperature=1, response_format={"type": "json_object"}):
+#     # This function was using Azure libraries but is now commented out as we are using a different LLM endpoint.
+#     pass
 
 def call_llm_for_params_to_update(mode: str,
                                   messages,

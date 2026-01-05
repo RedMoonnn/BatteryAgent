@@ -7,7 +7,6 @@ real_world_data
 results
 test
 
-battery_agent/configs/llm.yaml
 exp_results
 *.png
 amlt_scripts

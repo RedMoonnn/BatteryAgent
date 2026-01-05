@@ -82,5 +82,5 @@ if __name__ == "__main__":
     main()
 
 # python run_exp.py --config ./generate_simulated_data/output/simulated_data_setting_single_new.yaml --worker ./battery_agent/pipeline.py --max-proc 4
-# python run_exp.py --config /data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/generate_simulated_data/output/simulated_data_setting_single_new_filtered.yaml --worker /data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/battery_agent/pipeline.py --max-proc 4
-# python run_exp.py --config /data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/generate_simulated_data/output/simulated_data_setting_multi_new_filtered.yaml --worker /data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/battery_agent/pipeline.py --max-proc 4
+# python run_exp.py --config ./generate_simulated_data/output/simulated_data_setting_single_new_filtered.yaml --worker ./battery_agent/pipeline.py --max-proc 4
+# python run_exp.py --config ./generate_simulated_data/output/simulated_data_setting_multi_new_filtered.yaml --worker ./battery_agent/pipeline.py --max-proc 4

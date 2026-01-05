@@ -107,8 +107,9 @@ def first_cycle_pipeline(
             cycle_description += context
             if return_loss:
                 context_string = "The performance metrics are as follows:\n"
-                for key, value in loss.items():
-                    context_string += f"{key}: {value}\n"
+                for cycle_loss in loss:
+                    for key, value in cycle_loss.items():
+                        context_string += f"{key}: {value}\n"
                 cycle_description += context_string
                 # total_loss = loss["Q_mape"] + loss["I_mape"] + loss["V_mape"]
  

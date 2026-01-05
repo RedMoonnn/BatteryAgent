@@ -37,7 +37,7 @@ def load_from_jsonl(file_path):
 
 def get_configs(config_type: str = "exp",
                 config_name: str = "all",
-                config_path: str = "/data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/battery_agent/configs"):
+                config_path: str = os.path.join(os.path.dirname(os.path.dirname(__file__)), "configs")):
     config_path = os.path.join(config_path, f"{config_type}.yaml")
     with open(config_path, 'r', encoding='utf-8') as file:
         config = yaml.safe_load(file)
@@ -170,14 +170,36 @@ import re
 import json
 def extract_dict(response, src_type='json'):
     if src_type == 'json':
-        data = json.loads(response)
+        # Try to find JSON within markdown code blocks first
+        match = re.search(r"```json(.*?)```", response, re.DOTALL)
+        if match:
+            json_str = match.group(1).strip()
+            try:
+                data = json.loads(json_str)
+            except json.JSONDecodeError:
+                # If content inside ```json ... ``` isn't valid, falls back
+                pass
+        
+        # If no markdown block or parsing failed, try loading the whole string
+        if 'data' not in locals():
+            try:
+                data = json.loads(response)
+            except json.JSONDecodeError:
+                logger.error(f"Failed to parse JSON from response: {response}")
+                return {} # Return empty dict to avoid crash
+
         if len(data.keys()) == 1:
             for key, value in data.items():
                 if type(value) == str:
                     match = re.search(r"```json(.*?)```", value, re.DOTALL)
                     json_str = match.group(1).strip() if match else None
                     # Parse JSON if found
-                    data = json.loads(json_str) if json_str else None
+                    if json_str:
+                        try:
+                            data = json.loads(json_str)
+                        except json.JSONDecodeError:
+                            pass
+
 
 
     elif src_type != 'json':

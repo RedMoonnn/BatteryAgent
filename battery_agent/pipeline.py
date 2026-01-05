@@ -16,7 +16,7 @@ def parse_args():
                         default="first_cycle_pipeline")
     parser.add_argument("--multi_modal", type=bool, default=False)
     parser.add_argument("--test_id", type=int, default=None)
-    parser.add_argument("--yaml_path", type=str, default="/data/Blob_WestJP/XXXX-1/Battery/batteryFM/BatteryAgent/generate_simulated_data/output/simulated_data_setting_single_new_filtered.yaml")
+    parser.add_argument("--yaml_path", type=str, default=os.path.join(os.path.dirname(os.path.dirname(__file__)), "generate_simulated_data/output/simulated_data_setting_single_new_filtered.yaml"))
     return parser.parse_args()
 
 import yaml
