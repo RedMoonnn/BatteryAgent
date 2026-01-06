@@ -1,3 +1,6 @@
+## NOTE(字段用法说明)
+## - 透传到仿真层(BatterySimulator)：SOLVER（创建 CasadiSolver），MODEL_NAME/DEFAULT_PARAMS_SET/MODEL_OPTIONS（由 pipeline 构造 SimulationConfig 使用）
+## - 上层消费/加工(pipeline)：SINGLE_CYCLE 通常用于构造 experiment_protocol（部分流程也可能直接用 make_cccv 生成 protocol）
 SINGLE_CYCLE:
   - Rest for 1 second
   - Charge at 0.2C until 4.2 V

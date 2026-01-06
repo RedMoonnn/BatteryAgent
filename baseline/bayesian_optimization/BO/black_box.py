@@ -70,6 +70,9 @@ def black_box_function_real_vs_sim(exp_idx, configs, time_stamp,
         
         # 3. Config & Run
         pybamm_configs = configs.get("pybamm")
+        # NOTE(配置字段用法说明)
+        # - 透传到仿真层：MODEL_NAME / DEFAULT_PARAMS_SET / MODEL_OPTIONS / SOLVER -> SimulationConfig
+        # - 上层消费/加工：SINGLE_CYCLE + exp.EXP_CYCLES -> sim_config.experiment_protocol
         sim_config = SimulationConfig(
             model_name=pybamm_configs.get("MODEL_NAME", "SPMe"),
             param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
@@ -151,6 +154,9 @@ def black_box_function_sim_vs_sim(exp_idx, configs, time_stamp,
         
         # 3. Config & Run
         pybamm_configs = configs.get("pybamm")
+        # NOTE(配置字段用法说明)
+        # - 透传到仿真层：MODEL_NAME / DEFAULT_PARAMS_SET / MODEL_OPTIONS / SOLVER -> SimulationConfig
+        # - 上层消费/加工：SINGLE_CYCLE + exp.EXP_CYCLES -> sim_config.experiment_protocol
         sim_config = SimulationConfig(
             model_name=pybamm_configs.get("MODEL_NAME", "SPMe"),
             param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),

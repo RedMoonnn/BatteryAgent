@@ -1,3 +1,7 @@
+## NOTE(字段用法说明)
+## - 透传到仿真层(BatterySimulator)：MODEL_NAME / DEFAULT_PARAMS_SET / MODEL_OPTIONS / SOLVER
+## - 上层消费/加工(pipeline)：SINGLE_CYCLE(会被组装为 experiment_protocol)
+## - 其他如 EXP_SETTING/SETTING_FILE 更偏实验管理/数据来源，不一定会透传到仿真层
 DEFAULT_PARAMS_SET: Chen2020
 EXP_INDEX: 1
 EXP_SETTING:

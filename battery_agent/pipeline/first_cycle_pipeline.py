@@ -38,6 +38,9 @@ def first_cycle_pipeline(
     # Load Configs
     from params import initial_params_for_first_cycle
     pybamm_configs = get_configs(config_type="pybamm", config_name="all")
+    # NOTE(配置字段用法说明)
+    # - 透传到仿真层：SOLVER -> SimulationConfig.solver_config（由 battery_agent/simulation.py 创建 CasadiSolver）
+    # - 上层消费/加工：SINGLE_CYCLE/电压上下限等 -> experiment_protocol（make_cccv 的输出会传到仿真层）
     exp_configs = get_configs(config_type="exp", config_name="all")
     llm_configs = get_configs(config_type="llm", config_name="all")
     

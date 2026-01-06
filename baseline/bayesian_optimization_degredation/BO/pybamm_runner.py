@@ -53,6 +53,10 @@ def build_simulation(
 ):
     """构建一个新的Simulation对象"""
     pybamm_configs = configs.get("pybamm")
+    # NOTE(配置字段用法说明)
+    # - 上层消费/加工：SINGLE_CYCLE + exp.EXP_CYCLES -> EXPERIMENT
+    # - 透传到 solver：SOLVER -> CasadiSolver(**kwargs)（见 _build_solver_from_pybamm_configs）
+    # - 透传到模型：MODEL_NAME / MODEL_OPTIONS / DEFAULT_PARAMS_SET
 
     SINGLE_CYCLE = tuple(pybamm_configs["SINGLE_CYCLE"])
     EXPERIMENT = [SINGLE_CYCLE] * configs.get("exp.EXP_CYCLES")

@@ -382,6 +382,11 @@ def plot_best_result_comparison(configs, best_parameters, baseline_sim_data):
 
     simulator = BatterySimulator()
     pybamm_configs = configs.get("pybamm")
+    # NOTE(配置字段用法说明)
+    # - “透传到仿真层(BatterySimulator)”：MODEL_NAME / DEFAULT_PARAMS_SET / MODEL_OPTIONS / SOLVER
+    #   这些字段会原样塞进 SimulationConfig，最终由 battery_agent/simulation.py 使用。
+    # - “上层消费/加工(pipeline 内处理)”：SINGLE_CYCLE + exp.EXP_CYCLES -> experiment_protocol
+    #   这里会把 SINGLE_CYCLE 组装成 pybamm.Experiment 的 protocol 列表后再传下去。
     
     cycles = configs.get("exp.EXP_CYCLES", 1)
     single_cycle = pybamm_configs.get("SINGLE_CYCLE")
@@ -481,6 +486,9 @@ def get_sim_baseline_data(configs: BOConfigManager):
         
         simulator = BatterySimulator()
         pybamm_configs = configs.get("pybamm")
+        # NOTE(配置字段用法说明)
+        # - 透传到仿真层：MODEL_NAME / DEFAULT_PARAMS_SET / MODEL_OPTIONS / SOLVER -> SimulationConfig
+        # - 上层消费/加工：SINGLE_CYCLE + exp.EXP_CYCLES -> experiment_protocol
         cycles = configs.get("exp.EXP_CYCLES", 1)
         single_cycle = pybamm_configs.get("SINGLE_CYCLE")
         experiment_protocol = None
