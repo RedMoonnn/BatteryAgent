@@ -50,7 +50,11 @@ def degradation_pipeline(
         param_name = ori_settings['param_name']
         model_name = ori_settings['model_name']
         param_groups_list = [{}]
-        ori_data = load_simulated_battery_data(ori_settings, cycle_len=cycle_idxs[-1]+1)
+        ori_data = load_simulated_battery_data(
+            ori_settings,
+            cycle_len=cycle_idxs[-1] + 1,
+            solver_config=pybamm_configs.get("SOLVER"),
+        )
     else:
         param_name = pybamm_configs['DEFAULT_PARAMS_SET']
         model_name = pybamm_configs['DFN']
@@ -110,6 +114,7 @@ def degradation_pipeline(
                 param_set_name=param_name,
                 params_to_update=new_params,
                 experiment_protocol=experiment_protocol,
+                solver_config=pybamm_configs.get("SOLVER"),
                 test_id=identifier
             )
             
@@ -203,6 +208,6 @@ def degradation_pipeline(
         # --- Plot Parameter Convergence ---
         if yaml_path and test_id is not None:
              try:
-                 plot_parameter_convergence(RESULTS_DIR, yaml_path, test_id, SEARCH_KEYS)
+                 plot_parameter_convergence(RESULTS_DIR, yaml_path, test_id, SEARCH_KEYS, suffix="degradation")
              except Exception as e:
                  logger.warning(f"Failed to plot parameter convergence: {e}")

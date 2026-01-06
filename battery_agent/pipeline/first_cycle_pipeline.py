@@ -50,7 +50,11 @@ def first_cycle_pipeline(
         model_name = ori_settings['model_name']
         param_groups_list = [{}]
         # Data loading
-        ori_data = load_simulated_battery_data(ori_settings, cycle_len=cycle_idxs[-1]+1)
+        ori_data = load_simulated_battery_data(
+            ori_settings,
+            cycle_len=cycle_idxs[-1] + 1,
+            solver_config=pybamm_configs.get("SOLVER"),
+        )
     else:
         param_name = pybamm_configs['DEFAULT_PARAMS_SET']
         model_name = pybamm_configs['MODEL_NAME']
@@ -108,6 +112,7 @@ def first_cycle_pipeline(
                 param_set_name=param_name,
                 params_to_update=new_params,
                 experiment_protocol=experiment_protocol,
+                solver_config=pybamm_configs.get("SOLVER"),
                 test_id=identifier
             )
             
@@ -202,6 +207,6 @@ def first_cycle_pipeline(
         # --- NEW: Plot Parameter Convergence ---
         if yaml_path and test_id is not None:
             try:
-                plot_parameter_convergence(RESULTS_DIR, yaml_path, test_id, SEARCH_KEYS)
+                plot_parameter_convergence(RESULTS_DIR, yaml_path, test_id, SEARCH_KEYS, suffix="first_cycle")
             except Exception as e:
                 logger.warning(f"Failed to plot parameter convergence: {e}")

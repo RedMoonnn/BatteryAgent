@@ -9,6 +9,8 @@ class SimulationConfig:
     params_to_update: Dict[str, float]
     experiment_protocol: List[str] = field(default_factory=list)
     model_options: Optional[Dict[str, Any]] = None
+    # Solver configuration (e.g. CasadiSolver kwargs). If omitted, defaults are used.
+    solver_config: Optional[Dict[str, Any]] = None
     
     # Optional metadata
     test_id: Optional[str] = None

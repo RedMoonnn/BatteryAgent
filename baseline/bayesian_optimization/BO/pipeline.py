@@ -6,9 +6,9 @@ import yaml
 import csv
 from tqdm import tqdm
 import os
-import matplotlib.pyplot as plt
 import matplotlib
-matplotlib.use('Agg') # 使用非交互式后端以在后台运行
+matplotlib.use("Agg")  # 使用非交互式后端以在后台运行
+import matplotlib.pyplot as plt
 
 from ax.service.ax_client import AxClient, ObjectiveProperties
 
@@ -395,6 +395,7 @@ def plot_best_result_comparison(configs, best_parameters, baseline_sim_data):
         param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
         params_to_update=params_to_update,
         model_options=pybamm_configs.get("MODEL_OPTIONS"),
+        solver_config=pybamm_configs.get("SOLVER"),
         test_id=f"best_result_plot",
         experiment_protocol=experiment_protocol
     )
@@ -498,6 +499,7 @@ def get_sim_baseline_data(configs: BOConfigManager):
             param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
             params_to_update=params_to_update,
             model_options=pybamm_configs.get("MODEL_OPTIONS"),
+            solver_config=pybamm_configs.get("SOLVER"),
             test_id=f"baseline_sim_{baseline_sim_id}",
             experiment_protocol=experiment_protocol
         )
@@ -519,6 +521,7 @@ def get_sim_baseline_data(configs: BOConfigManager):
             param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
             params_to_update=params_to_update_raw,
             model_options=pybamm_configs.get("MODEL_OPTIONS"),
+            solver_config=pybamm_configs.get("SOLVER"),
             test_id=f"baseline_sim_raw_{baseline_sim_id}",
             experiment_protocol=experiment_protocol
         )
@@ -580,74 +583,134 @@ def get_sim_baseline_data(configs: BOConfigManager):
 
 
 def plot_parameter_convergence(results_dir, configs, name_mapping, scale_factor):
-    """从 jsonl 记录中读取历史数据并绘制参数收敛轨迹"""
+    """从 jsonl 记录中读取历史数据并绘制参数收敛轨迹（分为几何参数和 SEI 参数两组分开绘制）"""
+    import math
+    import numpy as np
+
+    logger = logging.getLogger(__name__)
+    
     records_path = os.path.join(results_dir, 'bo_sim_vs_sim_records.jsonl')
     if not os.path.exists(records_path):
         return
 
     # 1. 加载历史数据
     history = []
-    with open(records_path, 'r') as f:
+    with open(records_path, 'r', encoding='utf-8') as f:
         for line in f:
-            history.append(json.loads(line))
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                history.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
     
     if not history:
         return
 
-    trials = [h['exp_idx'] for h in history]
+    trials = [h.get("exp_idx", i + 1) for i, h in enumerate(history)]
     
     # 获取要绘制的参数列表 (name_mapping 的 values 是原始名称)
     params_to_plot = list(name_mapping.values())
+    reverse_name_mapping = {v: k for k, v in name_mapping.items()}
     
     # 2. 获取真值 (Ground Truth)
     baseline_config_path = configs.get("exp.SIM_VS_SIM.baseline_sim_config")
     baseline_id = configs.get("exp.SIM_VS_SIM.baseline_sim_id")
-    with open(baseline_config_path, 'r') as f:
-        all_truths = yaml.safe_load(f)
-    truth_params = all_truths.get(baseline_id, {}).get('parameter_change', {})
+    truth_params = {}
+    try:
+        if baseline_config_path and os.path.exists(baseline_config_path):
+            with open(baseline_config_path, 'r', encoding='utf-8') as f:
+                all_truths = yaml.safe_load(f) or {}
 
-    # 3. 绘图 (动态布局)
-    n_params = len(params_to_plot)
-    n_cols = 3
-    n_rows = (n_params + n_cols - 1) // n_cols # Ceiling division
-    
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(6 * n_cols, 5 * n_rows))
-    fig.suptitle(f"Parameter Identification Convergence (ID: {baseline_id})", fontsize=20)
-    axes = axes.flatten()
+            # baseline_id 可能是 int 或 str，尽量匹配
+            if baseline_id in all_truths:
+                truth_params = (all_truths.get(baseline_id) or {}).get('parameter_change', {}) or {}
+            elif str(baseline_id) in all_truths:
+                truth_params = (all_truths.get(str(baseline_id)) or {}).get('parameter_change', {}) or {}
+            else:
+                for k in all_truths:
+                    if str(k) == str(baseline_id):
+                        truth_params = (all_truths.get(k) or {}).get('parameter_change', {}) or {}
+                        break
+    except Exception as e:
+        logger.warning(f"Failed to load ground truth for plotting: {e}")
 
-    for i, param_name in enumerate(params_to_plot):
-        if i >= len(axes): break
-        ax = axes[i]
+    # 分组
+    sei_keys = [k for k in params_to_plot if "SEI" in k]
+    geom_keys = [k for k in params_to_plot if "SEI" not in k]
+
+    def _plot_group(keys, group_name, title_desc):
+        if not keys:
+            return
+
+        n_params = len(keys)
+        n_cols = 3
+        n_rows = math.ceil(n_params / n_cols)
         
-        # 提取该参数的尝试轨迹
-        # 注意：history['parameters'] 中的 key 是经过 ax 转换后的短名称 (name_mapping 的 key)
-        # 我们需要找到反向映射
-        short_name = [k for k, v in name_mapping.items() if v == param_name][0]
-        y_values = [h['parameters'][short_name] for h in history]
+        fig, axes = plt.subplots(n_rows, n_cols, figsize=(6 * n_cols, 4 * n_rows))
         
-        ax.plot(trials, y_values, marker='o', label='Trial Values', color='#2196F3')
+        # 处理只有一行或一列的特殊情况
+        if n_params == 1:
+            axes = [axes]
+        elif isinstance(axes, np.ndarray):
+            axes = axes.flatten()
+
+        fig.suptitle(f"BO {title_desc} Converg. (ID: {baseline_id})", fontsize=18)
+
+        for i, param_name in enumerate(keys):
+            if i >= len(axes): break
+            ax = axes[i]
+            
+            # 提取该参数的尝试轨迹
+            short_name = reverse_name_mapping.get(param_name)
+            if not short_name:
+                ax.set_title(param_name.split('[')[0].strip(), fontsize=11)
+                ax.text(0.5, 0.5, "No mapping", ha="center", va="center", transform=ax.transAxes)
+                ax.axis("off")
+                continue
+
+            plot_y = [h.get("parameters", {}).get(short_name) for h in history]
+            valid_x = [t for t, y in zip(trials, plot_y) if y is not None]
+            valid_y = [y for y in plot_y if y is not None]
+            
+            if valid_y:
+                ax.plot(valid_x, valid_y, marker='o', label='Trial', color='#2196F3')
+            
+            # 绘制真值水平线 (如果有的话)
+            if param_name in truth_params:
+                truth_val = truth_params[param_name]
+                ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Truth')
+                # 动态调整 y 轴范围以包含真值和尝试值
+                all_vals = valid_y + [truth_val]
+                if all_vals:
+                    margin = (max(all_vals) - min(all_vals)) * 0.1
+                    if margin == 0:
+                        margin = 0.1
+                    ax.set_ylim(min(all_vals) - margin, max(all_vals) + margin)
+
+            ax.set_title(param_name.split('[')[0].strip(), fontsize=11)
+            ax.set_xlabel("Trial")
+            ax.grid(True, alpha=0.3)
+            if i == 0: ax.legend()
         
-        # 绘制真值水平线 (如果有的话)
-        if param_name in truth_params:
-            truth_val = truth_params[param_name]
-            ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Ground Truth')
-            # 动态调整 y 轴范围以包含真值和尝试值
-            all_vals = y_values + [truth_val]
-            margin = (max(all_vals) - min(all_vals)) * 0.1
-            if margin == 0: margin = 0.1
-            ax.set_ylim(min(all_vals)-margin, max(all_vals)+margin)
+        # 隐藏多余的子图
+        for j in range(i + 1, len(axes)):
+            axes[j].axis('off')
 
-        ax.set_title(param_name.split('[')[0].strip(), fontsize=12)
-        ax.set_xlabel("Trial Index")
-        ax.grid(True, alpha=0.3)
-        if i == 0: ax.legend()
+        plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+        
+        filename = f'bo_trace_{group_name}.png'
+        plot_dir = os.path.join(results_dir, "plot")
+        os.makedirs(plot_dir, exist_ok=True)
+        save_path = os.path.join(plot_dir, filename)
+        fig.savefig(save_path)
+        plt.close(fig)
+        logger.info(f"BO {group_name} convergence plot saved to {save_path}")
 
-    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
-    # 修改命名：增加 bo_ 前缀
-    save_path = os.path.join(results_dir, 'bo_parameter_convergence_trace.png')
-    plt.savefig(save_path)
-    plt.close()
-    logger.info(f"BO convergence plot saved to {save_path}")
+    # 分别绘制
+    _plot_group(geom_keys, "geometry", "Geometry")
+    _plot_group(sei_keys, "sei", "SEI")
 
 
 if __name__ == "__main__":

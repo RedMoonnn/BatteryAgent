@@ -75,6 +75,7 @@ def black_box_function_real_vs_sim(exp_idx, configs, time_stamp,
             param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
             params_to_update=params_to_update,
             model_options=pybamm_configs.get("MODEL_OPTIONS"),
+            solver_config=pybamm_configs.get("SOLVER"),
             test_id=f"bo_exp_{exp_idx}",
             experiment_protocol=None
         )
@@ -155,6 +156,7 @@ def black_box_function_sim_vs_sim(exp_idx, configs, time_stamp,
             param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
             params_to_update=params_to_update,
             model_options=pybamm_configs.get("MODEL_OPTIONS"),
+            solver_config=pybamm_configs.get("SOLVER"),
             test_id=f"bo_sim_vs_sim_exp_{exp_idx}",
             experiment_protocol=None
         )

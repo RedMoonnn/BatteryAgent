@@ -8,6 +8,84 @@ from battery_agent.constants import DEFAULT_MODEL_OPTIONS
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_CASADI_SOLVER_KWARGS: Dict[str, Any] = {
+    "mode": "safe",
+    "dt_max": 60,
+    # Keep the current behavior as defaults; can be overridden via SimulationConfig.solver_config
+    "extra_options_setup": {
+        "max_num_steps": 2500,
+        "abstol": 1e-4,
+        "reltol": 1e-4,
+    },
+}
+
+# Keep this in sync with the pybamm.CasadiSolver signature (pybamm==25.6.0 in this env).
+_CASADI_SOLVER_ALLOWED_KWARGS = {
+    "mode",
+    "rtol",
+    "atol",
+    "root_method",
+    "root_tol",
+    "max_step_decrease_count",
+    "dt_max",
+    "extrap_tol",
+    "on_extrapolation",
+    "extra_options_setup",
+    "extra_options_call",
+    "return_solution_if_failed_early",
+    "perturb_algebraic_initial_conditions",
+    "integrators_maxcount",
+}
+
+
+def build_casadi_solver(solver_config: Optional[Dict[str, Any]] = None) -> pybamm.CasadiSolver:
+    """
+    Build a pybamm.CasadiSolver from an optional config dict.
+
+    Supported formats:
+    - Flat dict of CasadiSolver kwargs, e.g. {"mode": "safe", "dt_max": 30, ...}
+    - Nested dict with "kwargs", e.g. {"type": "casadi", "kwargs": {...}}
+    """
+    cfg: Dict[str, Any] = {}
+    if isinstance(solver_config, dict):
+        if isinstance(solver_config.get("kwargs"), dict):
+            cfg = dict(solver_config["kwargs"])
+        else:
+            cfg = dict(solver_config)
+
+    # Merge defaults with overrides (deep-merge for extra_options_* dicts).
+    merged = dict(DEFAULT_CASADI_SOLVER_KWARGS)
+
+    # Handle deep-merge semantics for nested dict options
+    if "extra_options_setup" in cfg:
+        override = cfg.get("extra_options_setup")
+        if override is None:
+            merged["extra_options_setup"] = None
+        elif isinstance(override, dict) and isinstance(DEFAULT_CASADI_SOLVER_KWARGS.get("extra_options_setup"), dict):
+            merged["extra_options_setup"] = {**DEFAULT_CASADI_SOLVER_KWARGS["extra_options_setup"], **override}
+        else:
+            merged["extra_options_setup"] = override
+        cfg.pop("extra_options_setup", None)
+
+    if "extra_options_call" in cfg:
+        override = cfg.get("extra_options_call")
+        if override is None:
+            merged["extra_options_call"] = None
+        elif isinstance(override, dict):
+            # no default provided, but keep the override dict as-is
+            merged["extra_options_call"] = dict(override)
+        else:
+            merged["extra_options_call"] = override
+        cfg.pop("extra_options_call", None)
+
+    # Shallow-merge remaining overrides
+    merged.update(cfg)
+
+    # Filter unsupported keys to avoid runtime TypeError from unexpected config entries
+    solver_kwargs = {k: v for k, v in merged.items() if k in _CASADI_SOLVER_ALLOWED_KWARGS and v is not None}
+    return pybamm.CasadiSolver(**solver_kwargs)
+
+
 class BatterySimulator:
     """
     Handles the execution of PyBaMM simulations.
@@ -30,7 +108,7 @@ class BatterySimulator:
             experiment = self._prepare_experiment(config.experiment_protocol, param)
 
             # 4. Create and Solve Simulation
-            solver = pybamm.CasadiSolver(mode="safe", dt_max=60)
+            solver = build_casadi_solver(config.solver_config)
             sim = pybamm.Simulation(
                 model,
                 parameter_values=param,

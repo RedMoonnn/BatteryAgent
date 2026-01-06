@@ -108,7 +108,7 @@ def make_cccv(charge_c_rate: Number, charge_v_cut: Number, discharge_c_rate: Num
 
 import pybamm
 
-def load_simulated_battery_data(settings, cycle_len=2):
+def load_simulated_battery_data(settings, cycle_len=2, solver_config=None):
     """
     从给定的设置加载模拟的电池数据。
     charge_c_rate, discharge_c_rate, model_name, param_name, parameter_change
@@ -141,7 +141,13 @@ def load_simulated_battery_data(settings, cycle_len=2):
     experiment = make_cccv(charge_c_rate=settings['charge_c_rate'], charge_v_cut=v_max, discharge_c_rate=settings['discharge_c_rate'], discharge_v_cut=v_min, cycle_len=cycle_len)
 
     sim = pybamm.Simulation(model, parameter_values=param, experiment=experiment)
-    sol = sim.solve(solver=pybamm.CasadiSolver(mode="safe", dt_max=60))
+    # Use configurable solver settings (default values are defined in battery_agent.simulation)
+    try:
+        from battery_agent.simulation import build_casadi_solver
+        solver = build_casadi_solver(solver_config)
+    except Exception:
+        solver = pybamm.CasadiSolver(mode="safe", dt_max=60)
+    sol = sim.solve(solver=solver)
     
     cycle_data = []
     for cycle_idx in range(cycle_len):

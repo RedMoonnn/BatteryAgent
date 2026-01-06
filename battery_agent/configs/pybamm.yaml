@@ -19,3 +19,13 @@ MODEL_OPTIONS:
   "lithium plating": "none"
   "loss of active material": "none"
   "particle mechanics": "none"
+
+# Solver configuration (pybamm.CasadiSolver kwargs)
+# You can override these per-experiment by editing this section.
+SOLVER:
+  mode: "safe"
+  dt_max: 60
+  extra_options_setup:
+    max_num_steps: 2500
+    abstol: 1.0e-4
+    reltol: 1.0e-4
