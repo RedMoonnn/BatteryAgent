@@ -1,9 +1,16 @@
 import argparse
 import logging
 import os
+import sys
+
+# Add project root to sys.path
+current_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(current_dir)
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
 import shutil
 import time
-
 from utils.exp import get_configs
 from pipeline.degradation_pipeline import degradation_pipeline
 from pipeline.first_cycle_pipeline import first_cycle_pipeline

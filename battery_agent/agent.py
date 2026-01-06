@@ -3,7 +3,7 @@ import os
 import json
 import ast
 import re
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from jinja2 import Template
 import yaml
 import openai
@@ -25,7 +25,7 @@ class BatteryDesignAgent:
         self.llm_configs = llm_configs
         
         # Load prompt templates
-        prompt_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "prompt.yaml")
+        prompt_path = os.path.join(os.path.dirname(__file__), "prompt.yaml")
         with open(prompt_path, 'r', encoding='utf-8') as f:
             self.prompt_templates = yaml.safe_load(f)
 
