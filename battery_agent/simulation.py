@@ -142,7 +142,11 @@ class BatterySimulator:
             )
 
         except Exception as e:
-            logger.error(f"Simulation failed: {e}", exc_info=True)
+            # Handle solver errors more gracefully (it's expected when Agent explores bad params)
+            if "IDASolve" in str(e) or "CVode" in str(e) or "convergence failed" in str(e):
+                logger.warning(f"Simulation failed (physics convergence error): {e}")
+            else:
+                logger.error(f"Simulation failed: {e}", exc_info=True)
             return SimulationResult(success=False, error_message=str(e))
 
     def _get_model(self, model_name: str, options: Optional[Dict[str, Any]] = None):
