@@ -52,11 +52,11 @@ def main():
     print(f"[INFO] Results directory: {RESULTS_DIR}")
 
     args = parse_args()
-    logger.info(f"Args: {args}")
+    logger.info(f"Args: {json.dumps(vars(args), indent=4)}")
 
     config_dir = os.path.join(RESULTS_DIR, args.config_dir)
     configs = BOConfigManager(config_dir=config_dir)
-    logger.info(f"Configs: {configs.get_all_configs()}")
+    logger.info(f"Configs: {json.dumps(configs.get_all_configs(), indent=4)}")
 
     start_time = time.time()
 
@@ -83,15 +83,15 @@ def run_bo_real_vs_sim(configs: BOConfigManager):
 
     # 加载固定参数
     fixed_parameters = configs.get("BO.fixed_parameters")
-    logger.info(f"[INFO] Fixed parameters: {fixed_parameters}")
+    logger.info(f"[INFO] Fixed parameters: {json.dumps(fixed_parameters, indent=4)}")
 
     # 加载缩放因子
     scale_factor = configs.get("BO.scale_factor")
     pbounds_range = configs.get_pbounds_range()
     ax_parameters, name_mapping = pbounds_to_ax_parameters(
         pbounds_range, scale_factor=scale_factor)
-    logger.info(f"[INFO] AX Parameter bounds: {ax_parameters}")
-    logger.info(f"[INFO] AX Name mapping: {name_mapping}")
+    logger.info(f"[INFO] AX Parameter bounds: {json.dumps(ax_parameters, indent=4)}")
+    logger.info(f"[INFO] AX Name mapping: {json.dumps(name_mapping, indent=4)}")
 
     try:
         ax_client = AxClient(random_seed = configs.get("exp.RANDOM_SEED"))
@@ -115,7 +115,7 @@ def run_bo_real_vs_sim(configs: BOConfigManager):
                 for k, v in parameterization.items()
             }
             logger.info(
-                f"[INFO] Parameterization Truth [Trial {exp_idx}]: {parameterization_truth}"
+                f"[INFO] Parameterization Truth [Trial {exp_idx}]: {json.dumps(parameterization_truth, indent=4)}"
             )
 
             # 这里的本地评估可以替换为部署到外部系统。
@@ -126,7 +126,7 @@ def run_bo_real_vs_sim(configs: BOConfigManager):
             ax_client.complete_trial(trial_index=trial_index,
                                      raw_data=objective_value)
 
-            logger.info(f"[INFO] Loss list [Trial {exp_idx}]: {loss_list}")
+            logger.info(f"[INFO] Loss list [Trial {exp_idx}]: {json.dumps(loss_list, indent=4)}")
             logger.info(
                 f"[INFO] Objective value [Trial {exp_idx}]: {objective_value}")
 
@@ -151,8 +151,8 @@ def run_bo_real_vs_sim(configs: BOConfigManager):
             name_mapping[k]: (v / scale_factor)
             for k, v in best_parameters.items()
         }
-        logger.info(f"[INFO] Best parameters: {restored_parameters}")
-        print(f"[INFO] Best parameters: {restored_parameters}")
+        logger.info(f"[INFO] Best parameters: {json.dumps(restored_parameters, indent=4)}")
+        print(f"[INFO] Best parameters: {json.dumps(restored_parameters, indent=4)}")
         logger.info(f"[INFO] Best Objective value: {values}")
         print(f"[INFO] Best Objective value: {values}")
 
@@ -204,10 +204,41 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
     # 加载缩放因子
     scale_factor = configs.get("BO.scale_factor")
     pbounds_range = configs.get_pbounds_range()
+
+    # --- 动态添加Baseline真值中包含但未在BO.yaml定义的参数 (如 SEI) ---
+    baseline_sim_config_path = configs.get("exp.SIM_VS_SIM.baseline_sim_config")
+    baseline_sim_id = configs.get("exp.SIM_VS_SIM.baseline_sim_id")
+    
+    if baseline_sim_config_path and os.path.exists(baseline_sim_config_path):
+        try:
+            with open(baseline_sim_config_path, 'r', encoding='utf-8') as f:
+                baseline_configs = yaml.safe_load(f)
+                
+            if baseline_sim_id in baseline_configs:
+                target_params = baseline_configs[baseline_sim_id].get('parameter_change', {})
+                for param_name, target_val in target_params.items():
+                    if param_name not in pbounds_range:
+                        # 简单的启发式范围设定
+                        if "SEI" in param_name or "resistivity" in param_name:
+                             # SEI 电阻率通常跨度较大
+                             lower = target_val / 10.0
+                             upper = target_val * 5.0
+                             if "SEI resistivity" in param_name:
+                                 lower = min(lower, 150000.0)
+                        else:
+                             lower = target_val * 0.5
+                             upper = target_val * 1.5
+                        
+                        pbounds_range[param_name] = (lower, upper)
+                        logger.info(f"[INFO] Dynamically added {param_name} to search space: [{lower:.2e}, {upper:.2e}]")
+        except Exception as e:
+            logger.warning(f"[WARNING] Failed to dynamically load parameters: {e}")
+    # -----------------------------------------------------------
+
     ax_parameters, name_mapping = pbounds_to_ax_parameters(
         pbounds_range, scale_factor=scale_factor)
-    logger.info(f"[INFO] AX Parameter bounds: {ax_parameters}")
-    logger.info(f"[INFO] AX Name mapping: {name_mapping}")
+    logger.info(f"[INFO] AX Parameter bounds: {json.dumps(ax_parameters, indent=4)}")
+    logger.info(f"[INFO] AX Name mapping: {json.dumps(name_mapping, indent=4)}")
 
     baseline_sim_data = get_sim_baseline_data(configs=configs)
     if baseline_sim_data is None:
@@ -241,7 +272,7 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
                 for k, v in parameterization.items()
             }
             logger.info(
-                f"[INFO] Parameterization Truth [Trial {exp_idx}]: {parameterization_truth}"
+                f"[INFO] Parameterization Truth [Trial {exp_idx}]: {json.dumps(parameterization_truth, indent=4)}"
             )
 
             # 调用仿真数据 vs 仿真数据的黑盒函数
@@ -256,7 +287,7 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
                 best_total_loss = total_loss
                 best_loss_list = loss_list
 
-            logger.info(f"[INFO] Loss list [Trial {exp_idx}]: {loss_list}")
+            logger.info(f"[INFO] Loss list [Trial {exp_idx}]: {json.dumps(loss_list, indent=4)}")
             logger.info(
                 f"[INFO] Objective value [Trial {exp_idx}]: {objective_value}")
 
@@ -289,8 +320,15 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
             name_mapping[k]: (v / scale_factor)
             for k, v in best_parameters.items()
         }
-        logger.info(f"[INFO] Best parameters: {restored_parameters}")
-        print(f"[INFO] Best parameters: {restored_parameters}")
+        logger.info(f"[INFO] Best parameters: {json.dumps(restored_parameters, indent=4)}")
+        print(f"[INFO] Best parameters: {json.dumps(restored_parameters, indent=4)}")
+        logger.info(f"[INFO] Best Objective value: {values}")
+        print(f"[INFO] Best Objective value: {values}")
+
+        # 保存AX客户端状态
+        ax_client.save_to_json_file(
+            f"{RESULTS_DIR}/ax_client_sim_vs_sim_saved.json")
+
         logger.info(f"[INFO] Best Objective value: {values}")
         print(f"[INFO] Best Objective value: {values}")
 
@@ -314,10 +352,94 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
                 indent=4)
 
         logger.info("[INFO] Optimization results saved.")
+        
+        # --- Value Add: Plot Best Result vs Baseline ---
+        try:
+            plot_best_result_comparison(configs, restored_parameters, baseline_sim_data)
+        except Exception as e:
+            logger.error(f"[ERROR] Failed to plot best result comparison: {e}")
+            print(f"[ERROR] Failed to plot best result comparison: {e}")
 
     except Exception as e:
         logger.error(f"[ERROR] An error occurred during execution: {e}",
                      exc_info=True)
+
+
+def plot_best_result_comparison(configs, best_parameters, baseline_sim_data):
+    """
+    Rerun simulation with best parameters and plot comparison with baseline
+    """
+    from battery_agent.utils.plot import plot_multiple_curves
+    import numpy as np
+    
+    logger = logging.getLogger(__name__)
+    logger.info("[INFO] Re-running simulation with best parameters for plotting...")
+    
+    fixed_parameters = configs.get("BO.fixed_parameters", {})
+    params_to_update = best_parameters.copy()
+    if fixed_parameters:
+        params_to_update.update(fixed_parameters)
+
+    simulator = BatterySimulator()
+    pybamm_configs = configs.get("pybamm")
+    
+    cycles = configs.get("exp.EXP_CYCLES", 1)
+    single_cycle = pybamm_configs.get("SINGLE_CYCLE")
+    experiment_protocol = None
+    if single_cycle:
+         cycle_tuple = tuple(single_cycle)
+         experiment_protocol = [cycle_tuple] * cycles
+         
+    sim_config = SimulationConfig(
+        model_name=pybamm_configs.get("MODEL_NAME", "SPMe"),
+        param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
+        params_to_update=params_to_update,
+        model_options=pybamm_configs.get("MODEL_OPTIONS"),
+        test_id=f"best_result_plot",
+        experiment_protocol=experiment_protocol
+    )
+    
+    result = simulator.run(sim_config)
+    
+    if result.success:
+        # Prepare data for plot_multiple_curves
+        # baseline_sim_data keys are "cycle_1", etc.
+        # plot_multiple_curves expects int keys for ori_data extraction
+        ori_data_int_keys = {}
+        for k, v in baseline_sim_data.items():
+            if k.startswith("cycle_"):
+                try:
+                    idx = int(k.split("_")[1])
+                    ori_data_int_keys[idx] = v
+                except:
+                    pass
+                    
+        # Determine cycle_idxs to plot
+        cycle_idxs_to_plot = [1]
+        if cycles > 1:
+            cycle_idxs_to_plot = [1, cycles]
+            if cycles > 2:
+                cycle_idxs_to_plot = [1, cycles//2, cycles]
+            cycle_idxs_to_plot = sorted(list(set(cycle_idxs_to_plot)))
+        
+        save_dir = os.path.join(RESULTS_DIR, "plot")
+        
+        plot_multiple_curves(
+            sim=result, 
+            ori_data=ori_data_int_keys,
+            cycle_idxs=cycle_idxs_to_plot,
+            is_plot=False,
+            is_save=True,
+            save_dir=save_dir,
+            model="BestParams",
+            param="Comparison",
+            id="best_param_comparison_sim_vs_sim",
+            add_request=False
+        )
+        logger.info(f"[INFO] Best result comparison plot saved to {save_dir}")
+        print(f"[INFO] Best result comparison plot saved to {save_dir}")
+    else:
+        logger.error(f"[ERROR] Failed to re-run simulation with best parameters: {result.error_message}")
 
 
 def get_sim_baseline_data(configs: BOConfigManager):
@@ -348,7 +470,7 @@ def get_sim_baseline_data(configs: BOConfigManager):
         return None
 
     baseline_config = baseline_configs[baseline_sim_id]
-    logger.info(f"[INFO] Baseline config: {baseline_config}")
+    logger.info(f"[INFO] Baseline config: {json.dumps(baseline_config, indent=4)}")
 
     # 获取基准仿真数据
     baseline_sim_data = {}
@@ -381,7 +503,7 @@ def get_sim_baseline_data(configs: BOConfigManager):
         )
         
         logger.info(
-            f"[INFO] Baseline simulation changed parameters: {baseline_config.get('parameter_change', {})}"
+            f"[INFO] Baseline simulation changed parameters: {json.dumps(baseline_config.get('parameter_change', {}), indent=4)}"
         )
         logger.info(f"[INFO] Solving baseline simulation...")
         result = simulator.run(sim_config)
@@ -442,7 +564,7 @@ def get_sim_baseline_data(configs: BOConfigManager):
                 loss_list[loss_name]["loss_value"] = -1e6
 
         print("#" * 88)
-        print(f"[DEBUG] baseline and raw simulation data loss_list: {loss_list}")
+        print(f"[DEBUG] baseline and raw simulation data loss_list: {json.dumps(loss_list, indent=4)}")
         print("#" * 88)
 
         total_loss = LossFactory.get_loss("total").calculate_loss(
@@ -484,8 +606,12 @@ def plot_parameter_convergence(results_dir, configs, name_mapping, scale_factor)
         all_truths = yaml.safe_load(f)
     truth_params = all_truths.get(baseline_id, {}).get('parameter_change', {})
 
-    # 3. 绘图 (3x3 布局)
-    fig, axes = plt.subplots(3, 3, figsize=(18, 15))
+    # 3. 绘图 (动态布局)
+    n_params = len(params_to_plot)
+    n_cols = 3
+    n_rows = (n_params + n_cols - 1) // n_cols # Ceiling division
+    
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(6 * n_cols, 5 * n_rows))
     fig.suptitle(f"Parameter Identification Convergence (ID: {baseline_id})", fontsize=20)
     axes = axes.flatten()
 
@@ -508,6 +634,7 @@ def plot_parameter_convergence(results_dir, configs, name_mapping, scale_factor)
             # 动态调整 y 轴范围以包含真值和尝试值
             all_vals = y_values + [truth_val]
             margin = (max(all_vals) - min(all_vals)) * 0.1
+            if margin == 0: margin = 0.1
             ax.set_ylim(min(all_vals)-margin, max(all_vals)+margin)
 
         ax.set_title(param_name.split('[')[0].strip(), fontsize=12)
@@ -516,9 +643,13 @@ def plot_parameter_convergence(results_dir, configs, name_mapping, scale_factor)
         if i == 0: ax.legend()
 
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])
-    plt.savefig(os.path.join(results_dir, 'parameter_convergence_trace.png'))
+    # 修改命名：增加 bo_ 前缀
+    save_path = os.path.join(results_dir, 'bo_parameter_convergence_trace.png')
+    plt.savefig(save_path)
     plt.close()
+    logger.info(f"BO convergence plot saved to {save_path}")
 
 
 if __name__ == "__main__":
     main()
+

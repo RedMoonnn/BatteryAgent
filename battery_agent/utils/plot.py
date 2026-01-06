@@ -605,6 +605,8 @@ def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
     """从 params.jsonl 中读取历史数据并绘制参数收敛轨迹 (针对 Agent)"""
     import json
     import yaml
+    from battery_agent.params import initial_params_for_first_cycle
+    
     params_path = os.path.join(results_dir, 'params.jsonl')
     if not os.path.exists(params_path):
         return
@@ -617,7 +619,11 @@ def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
             # params.jsonl 每一行可能是一个 list (包含多个并行的建议)
             # 我们取第一组建议作为主要轨迹展示
             if isinstance(data, list) and len(data) > 0:
-                history_params.append(data[0])
+                p = data[0]
+                # 如果是第一轮且为空，填充初始化参数
+                if not p and len(history_params) == 0:
+                    p = {k: initial_params_for_first_cycle.get(k) for k in search_keys}
+                history_params.append(p)
             elif isinstance(data, dict):
                 history_params.append(data)
     
@@ -642,29 +648,36 @@ def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
     fig.suptitle(f"Agent Parameter Identification Convergence (ID: {test_id})", fontsize=20)
     axes = axes.flatten()
 
+    # 维护一个当前参数状态，用于前向填充 (Forward Fill)
+    current_state = {k: initial_params_for_first_cycle.get(k) for k in search_keys}
+
     for i, param_name in enumerate(search_keys):
         if i >= len(axes): break
         ax = axes[i]
         
-        # 提取该参数的尝试轨迹
-        y_values = [h.get(param_name, None) for h in history_params]
-        # 过滤掉 None 节点
-        valid_indices = [idx for idx, val in enumerate(y_values) if val is not None]
-        plot_rounds = [rounds[idx] for idx in valid_indices]
-        plot_y = [y_values[idx] for idx in valid_indices]
+        # 提取并填充该参数的尝试轨迹
+        plot_y = []
+        last_val = current_state.get(param_name)
         
-        if plot_y:
-            ax.plot(plot_rounds, plot_y, marker='o', label='Agent Suggestions', color='#4CAF50')
+        for h in history_params:
+            val = h.get(param_name)
+            if val is not None:
+                last_val = val
+            plot_y.append(last_val)
+        
+        if any(v is not None for v in plot_y):
+            ax.plot(rounds, plot_y, marker='o', label='Agent Suggestions', color='#4CAF50', alpha=0.7)
         
         # 绘制真值水平线
         if param_name in truth_params:
             truth_val = truth_params[param_name]
-            ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Ground Truth')
+            ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Ground Truth', linewidth=2)
             
             # 动态调整 y 轴范围
-            if plot_y:
-                all_vals = plot_y + [truth_val]
-                margin = (max(all_vals) - min(all_vals)) * 0.1
+            valid_plot_y = [v for v in plot_y if v is not None]
+            if valid_plot_y:
+                all_vals = valid_plot_y + [truth_val]
+                margin = (max(all_vals) - min(all_vals)) * 0.2
                 if margin == 0: margin = abs(truth_val) * 0.1 if truth_val != 0 else 0.1
                 ax.set_ylim(min(all_vals)-margin, max(all_vals)+margin)
 
@@ -674,7 +687,9 @@ def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
         if i == 0: ax.legend()
 
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])
-    convergence_plot_path = os.path.join(results_dir, 'plot', 'parameter_convergence_trace.png')
+    # 修改命名：增加 agent_ 前缀
+    convergence_plot_path = os.path.join(results_dir, 'plot', 'agent_parameter_convergence_trace.png')
     os.makedirs(os.path.dirname(convergence_plot_path), exist_ok=True)
     plt.savefig(convergence_plot_path)
     plt.close()
+    logger.info(f"Agent convergence plot saved to {convergence_plot_path}")

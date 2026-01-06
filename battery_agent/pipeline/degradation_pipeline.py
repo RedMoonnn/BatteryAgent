@@ -14,13 +14,17 @@ from battery_agent.schemas import SimulationConfig
 from battery_agent.constants import SEARCH_KEYS
 from battery_agent.agent import BatteryDesignAgent
 
+from battery_agent.utils.plot import plot_parameter_convergence
+
 logger = logging.getLogger(__name__)
 
 def degradation_pipeline(
     RESULTS_DIR: str,
     time_stamp: str,
     multi_modal: bool = False,
-    ori_settings: dict= None
+    ori_settings: dict= None,
+    yaml_path: str = None,
+    test_id: int = None
 ):
     logger.info(f"[Info] Degradation pipeline starts.")
     
@@ -195,3 +199,10 @@ def degradation_pipeline(
             "content": llm_response
         }])
         logger.info(f"[Info] Params updated.")
+
+        # --- Plot Parameter Convergence ---
+        if yaml_path and test_id is not None:
+             try:
+                 plot_parameter_convergence(RESULTS_DIR, yaml_path, test_id, SEARCH_KEYS)
+             except Exception as e:
+                 logger.warning(f"Failed to plot parameter convergence: {e}")

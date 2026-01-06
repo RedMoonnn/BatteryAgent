@@ -161,67 +161,102 @@ amlt_results/
 
 ---
 
-## 3. 实战案例详解：案例 ID 4
+## 3. 实战案例详解 / Case Studies
 
-本节将手把手带你以 **ID 4** 为例，分别运行 **BatteryAgent** 和 **Baseline**，并观察它们能否成功推导出该电池的真实参数。
+为了让你更好地理解不同模式的运作，我们提供了两个典型的实战案例。
 
-**案例 ID 4 的背景信息 (真值)**:
-> 这是一组基于 Chen2020 体系的电池，在 0.2C 充放电倍率下运行。你需要反推以下参数：
+### 3.1 案例一：First Cycle Pipeline (首圈参数反推) - ID 4
+
+**场景描述**:
+> 这是一个经典的“新电池设计”场景。给定一条未知的首圈充放电电压曲线（真值），你需要通过 AI 反推其核心设计参数（如正负极孔隙率、厚度等）。
+>
+> **真值信息 (ID 4)**:
+> *   体系: Chen2020
+> *   倍率: 0.2C
 > *   负极孔隙率: 0.31
 > *   负极厚度: 93.72 µm
 > *   正极孔隙率: 0.395
-> *   ... (详见 yaml 文件)
 
-### 3.1 方法一：使用 BatteryAgent (AI)
+#### 方法 A: 使用 BatteryAgent (推荐)
 
 **命令**:
 ```bash
 # 1. 确保在项目根目录
 cd /home/chy/dev/dp/BatteryAgent-BF58
 
-# 2. 运行命令 (指定 test_id 为 4)
+# 2. 运行 First Cycle 任务
 python battery_agent/pipeline.py \
   --pipeline_name first_cycle_pipeline \
   --test_id 4 \
   --yaml_path ./generate_simulated_data/output/simulated_data_setting_multi_new_filtered.yaml
 ```
 
-**预期结果**:
-运行开始后，你会在终端看到 Agent 开始思考：
-1.  它会先用默认参数跑一次仿真。
-2.  它会发现：“电压偏低，可能是电极太厚了”。
-3.  它会尝试修改 `Negative electrode porosity` 和 `thickness`。
-4.  大概运行 5-10 轮后，你可以去 `exp_results/` 下查看 `plot/` 里的图片，红线应该已经和黑线重合了。
+**预期体验**:
+*   Agent 会像专业的电池工程师一样思考：“电压平台偏低，是否是因为正极活性物质通过不足？”
+*   它会主动调整参数并在几轮（Round）内迅速收敛到真值附近。
+*   检查 `exp_results/` 下生成的对比图，观察拟合曲线的变化。
 
-### 3.2 方法二：使用 Baseline (贝叶斯优化)
+#### 方法 B: 使用 Baseline (贝叶斯优化)
 
-**步骤 1: 修改配置文件**
-编辑 `baseline/bayesian_optimization/configs/exp.yaml`，将其中的 `baseline_sim_id` 改为 `4`。
+**步骤**:
+1.  修改 `baseline/bayesian_optimization/configs/exp.yaml`，设置 `baseline_sim_id: 4` 和对应的 `baseline_sim_config` 路径。
+2.  运行 `python BO/pipeline.py --config_dir ./configs` (在 baseline 目录下)。
 
-```yaml
-EXPERIMENT_TYPE: sim_vs_sim
-SIM_VS_SIM:
-  # 确保路径指向同一份考题文件
-  baseline_sim_config: /home/chy/dev/dp/BatteryAgent-BF58/generate_simulated_data/output/simulated_data_setting_multi_new_filtered.yaml
-  # 修改这里为 4！
-  baseline_sim_id: 4
-```
+---
 
-**步骤 2: 运行优化**
+### 3.2 案例二：Degradation Pipeline (老化衰退分析) - ID 1
+
+**场景描述**:
+> 这是一个“电池寿命诊断”场景。电池运行一段时间后，容量发生衰减。你需要反推导致衰减的物理机理参数（例如 SEI 膜电阻增加）。
+>
+> **真值信息 (ID 1)**:
+> *   主要衰退机制: SEI 膜生长 (SEI Resistivity 增加)
+> *   仿真真值: `SEI resistivity` = 1,000,000 Ohm.m (原始值为 200,000)
+
+#### 方法 A: 使用 BatteryAgent (推荐)
+
+**命令**:
 ```bash
-cd baseline/bayesian_optimization
-python BO/pipeline.py --config_dir ./configs
+# 1. 确保在项目根目录
+cd /home/chy/dev/dp/BatteryAgent-BF58
+
+# 2. 运行 Degradation 任务
+# 注意：这里使用了专门的老化数据集 simulated_data_setting_SEI.yaml
+python battery_agent/pipeline.py \
+  --pipeline_name degradation_pipeline \
+  --test_id 1 \
+  --yaml_path ./generate_simulated_data/output/simulated_data_setting_SEI.yaml
 ```
 
-**预期结果**:
-Baseline 也是一个“黑盒优化器”。它不会像 Agent 那样“思考”，而是会不知疲倦地尝试几十组成百上千组参数。
-*   你需要等待大约 20-50 轮（取决于 `BO.yaml` 里的设置）。
-*   最后去 `amlt_results` 里查看 `best_parameters_sim_vs_sim.json`，看看它找到的最优参数是不是接近 0.31 和 93.72 µm。
+**预期体验**:
+*   这是一个更具挑战性的任务，因为老化参数对电压曲线的影响通常比结构参数更微妙。
+*   Agent 需要观察循环过程中的电压降和容量损失，准确判断是 SEI 增厚还是锂析出。
+*   运行结束后，查看 logs 确认 Agent 是否成功定位到 `SEI resistivity` 这一关键参数。
 
-### 3.3 谁更强？
-当你跑完这两个实验后，你可以做如下对比：
-*   **精度**：谁猜出的数字更接近 0.31？
-*   **效率**：Agent 可能在第 5 轮就猜到了 0.30，而 Baseline 可能在第 30 轮才摸索到 0.28。这体现了 AI “有知识”的优势。
+#### 方法 B: 使用 Baseline (贝叶斯优化)
+
+Baseline 同样可以处理老化任务。你只需要指向正确的老化数据集。
+
+**步骤**:
+1.  修改 `baseline/bayesian_optimization/configs/exp.yaml`：
+    *   `baseline_sim_config`: 填入 **simulated_data_setting_SEI.yaml** 的绝对路径。
+    *   `baseline_sim_id`: 设置为 `1`。
+2.  运行 `python BO/pipeline.py --config_dir ./configs` (在 baseline 目录下)。
+
+
+---
+
+### 3.3 结果对比与思考 (Benchmark)
+
+当你跑完这两个实验后，可以通过以下维度评估 AI 的表现：
+
+1.  **收敛速度 (Efficiency)**:
+    *   Agent 通常能在 5-10 轮内找到方向。
+    *   Bayesian Optimization 可能需要 30-50 轮盲搜。
+
+2.  **物理可解释性 (Interpretability)**:
+    *   打开 `exp.log`，阅读 Agent 的 "Chain of Thought" (思考链)。你会看到类似“由于放电末端电压下降过快，我推测是……”的逻辑推理。
+    *   这是 Baseline 无法提供的，后者只是输出冰冷的数字。
 ---
 
 ## 4. 平台对齐 (Alignment)

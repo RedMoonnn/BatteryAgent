@@ -1,4 +1,4 @@
 EXPERIMENT_TYPE: sim_vs_sim
 SIM_VS_SIM:
-  baseline_sim_config: /home/chy/dev/dp/BatteryAgent-BF58/generate_simulated_data/output/simulated_data_setting_multi_new_filtered.yaml
-  baseline_sim_id: 4
+  baseline_sim_config: /home/chy/dev/dp/BatteryAgent-BF58/generate_simulated_data/output/simulated_data_setting_SEI.yaml
+  baseline_sim_id: 1
