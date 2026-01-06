@@ -62,6 +62,7 @@ class ConfigManager:
 
 def init_experiment(results_dir: str = "./results/{time_stamp}",
                     code_dir: str = os.path.dirname(__file__),
+                    config_src_dir: str = "configs",
                     SEED: int = 1234):
     # 固定随机数种子
     random.seed(SEED)
@@ -89,7 +90,7 @@ def init_experiment(results_dir: str = "./results/{time_stamp}",
                     ignore=shutil.ignore_patterns('__pycache__'))
     logger.info(f"[Backup] Code backed up to: {code_backup_path}")
     config_backup_path = os.path.join(RESULTS_DIR, "configs")
-    shutil.copytree(src="configs",
+    shutil.copytree(src=config_src_dir,
                     dst=config_backup_path,
                     ignore=shutil.ignore_patterns('__pycache__'))
     logger.info(f"[Backup] Configs backed up to: {config_backup_path}")

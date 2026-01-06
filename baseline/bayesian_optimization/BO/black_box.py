@@ -7,7 +7,7 @@ import os
 # Ensure we can import from battery_agent which is two levels up from specific baseline execution context, 
 # or just one level up from project root. Assuming project root is needed.
 # Typically run from project root, but let's be safe.
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
 from battery_agent.simulation import BatterySimulator
 from battery_agent.analysis import ResultAnalyzer

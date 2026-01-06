@@ -24,6 +24,7 @@ class CapacityLoss(BaseLoss):
         calculate_cycles = kwargs.get('calculate_cycles', [1])
         for cycle in calculate_cycles:
             cycle_str = f"cycle_{cycle}"
+            print(f"DEBUG CAPACITY: looking for {cycle_str}. real_keys={list(real_data.keys())} sim_keys={list(sim_data.keys())}")
             # 获取真实容量
             if experiment_type == 'sim_vs_sim':
                 real_capacity = real_data[cycle_str]['capacity_in_Ah']

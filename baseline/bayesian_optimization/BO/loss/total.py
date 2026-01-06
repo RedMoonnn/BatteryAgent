@@ -25,9 +25,9 @@ class TotalLoss(BaseLoss):
             for cycle_idx in calculate_cycles:
                 for loss_name in loss_list.keys():
                     # TODO: 需要确认用什么type的loss来计算总损失
-                    total_loss += loss_list[loss_name].get(
-                        "loss_value", {}).get(f"cycle_{cycle_idx}",
-                                              {}).get('rmse', 0)
+                    loss_data = loss_list[loss_name].get("loss_value", {})
+                    if isinstance(loss_data, dict):
+                        total_loss += loss_data.get(f"cycle_{cycle_idx}", {}).get('rmse', 0)
 
         return total_loss
 

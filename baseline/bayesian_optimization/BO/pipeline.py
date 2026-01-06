@@ -12,10 +12,18 @@ from ax.service.ax_client import AxClient, ObjectiveProperties
 from utils.base import init_experiment
 from utils.bo import BOConfigManager, pbounds_to_ax_parameters
 from black_box import black_box_function
-# from pybamm_runner import build_simulation, solve_simulation
-from utils.data import construct_sim_data
+from battery_agent.simulation import BatterySimulator
+from battery_agent.schemas import SimulationConfig
+from battery_agent.utils.data import construct_sim_data
 
-time_stamp, RESULTS_DIR = init_experiment(code_dir="BO", SEED=1234)
+# 获取当前脚本的绝对路径
+current_file_path = os.path.abspath(__file__)
+# 获取 BO 目录的路径
+bo_dir = os.path.dirname(current_file_path)
+# 获取 configs 目录的路径
+configs_dir = os.path.join(os.path.dirname(bo_dir), "configs")
+
+time_stamp, RESULTS_DIR = init_experiment(code_dir=bo_dir, config_src_dir=configs_dir, SEED=1234)
 
 
 def parse_args():
@@ -192,6 +200,7 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
     baseline_sim_data = get_sim_baseline_data(configs=configs)
     if baseline_sim_data is None:
         logger.error(f"[ERROR] Failed to get baseline simulation data")
+        return
 
     try:
         start_time = time.time()
@@ -327,18 +336,55 @@ def get_sim_baseline_data(configs: BOConfigManager):
     baseline_sim_data = {}
     try:
         logger.info(f"[INFO] Building baseline simulation...")
-        baseline_sim, baseline_param = build_simulation(
-            configs, baseline_config.get("parameter_change", {}),
-            fixed_parameters)
-        baseline_sim_raw, baseline_param_raw = build_simulation(
-            configs, {},
-            fixed_parameters)
+        logger.info(f"[INFO] Building baseline simulation...")
+        
+        simulator = BatterySimulator()
+        pybamm_configs = configs.get("pybamm")
+        cycles = configs.get("exp.EXP_CYCLES", 1)
+        single_cycle = pybamm_configs.get("SINGLE_CYCLE")
+        experiment_protocol = None
+        if single_cycle:
+             cycle_tuple = tuple(single_cycle)
+             experiment_protocol = [cycle_tuple] * cycles
+
+        # Baseline Simulation
+        params_to_update = {}
+        if fixed_parameters:
+             params_to_update.update(fixed_parameters)
+        params_to_update.update(baseline_config.get("parameter_change", {}))
+
+        sim_config = SimulationConfig(
+            model_name=pybamm_configs.get("MODEL_NAME", "SPMe"),
+            param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
+            params_to_update=params_to_update,
+            model_options=pybamm_configs.get("MODEL_OPTIONS"),
+            test_id=f"baseline_sim_{baseline_sim_id}",
+            experiment_protocol=experiment_protocol
+        )
+        
         logger.info(
             f"[INFO] Baseline simulation changed parameters: {baseline_config.get('parameter_change', {})}"
         )
         logger.info(f"[INFO] Solving baseline simulation...")
-        baseline_sim_sol, baseline_solve_time = solve_simulation(baseline_sim)
-        baseline_sim_raw_sol, baseline_sim_raw_solve_time = solve_simulation(baseline_sim_raw)
+        result = simulator.run(sim_config)
+        baseline_sim_sol = result.solution
+
+        # Raw Simulation (no parameter change)
+        params_to_update_raw = {}
+        if fixed_parameters:
+             params_to_update_raw.update(fixed_parameters)
+        
+        sim_config_raw = SimulationConfig(
+            model_name=pybamm_configs.get("MODEL_NAME", "SPMe"),
+            param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
+            params_to_update=params_to_update_raw,
+            model_options=pybamm_configs.get("MODEL_OPTIONS"),
+            test_id=f"baseline_sim_raw_{baseline_sim_id}",
+            experiment_protocol=experiment_protocol
+        )
+        
+        result_raw = simulator.run(sim_config_raw)
+        baseline_sim_raw_sol = result_raw.solution
         logger.info(f"[INFO] Constructing baseline simulation data...")
         logger.info(f"[INFO] Baseline simulation data")
         baseline_sim_data = construct_sim_data(baseline_sim_sol)

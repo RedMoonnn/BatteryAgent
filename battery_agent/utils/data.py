@@ -5,7 +5,7 @@ from typing import Sequence, Union
 Number = Union[int, float]
 
 
-from utils.plot import plot_real_cycles, plot_real_capacity
+from .plot import plot_real_cycles, plot_real_capacity
 
 logger = logging.getLogger(__name__)
 
@@ -189,3 +189,49 @@ def get_all_periods(current):
     new_periods.append(periods[-1])
     return new_periods
 
+
+def construct_sim_data(sim_sol):
+    """
+    Construct simulation data dictionary from PyBaMM solution.
+    """
+    try:
+        sim_data = {}
+
+        logger.info(f"[Info] cycle num of solution: {len(sim_sol.cycles)}")
+        for cycle in range(0, len(sim_sol.cycles)):
+            cycle_str = f"cycle_{cycle+1}"
+            print(f"DEBUG CONSTRUCT: created key {cycle_str}")
+            sim_data[cycle_str] = {}
+            # Verify keys exist in PyBaMM solution
+            sim_data[cycle_str]['capacity_in_Ah'] = sim_sol.cycles[cycle][
+                "Discharge capacity [A.h]"].entries[-1]
+            
+            sim_data[cycle_str]['time_in_s'] = sim_sol.cycles[cycle][
+                "Time [s]"].entries
+            sim_data[cycle_str][
+                'current_in_A'] = -sim_sol.cycles[cycle]["Current [A]"].entries
+            # Note: PyBaMM variable names might vary slightly (e.g. 'Terminal voltage [V]')
+            # Check what 'Voltage [V]' refers to. In load_simulated_battery_data it uses "Terminal voltage [V]".
+            # The code I copied uses "Voltage [V]". This might be a discrepancy.
+            # I will use "Terminal voltage [V]" if "Voltage [V]" fails, or stick to the source if convinced.
+            # Checking load_simulated_battery_data lines 147: cycle_info['voltage_in_V'] = sim.solution.cycles[cycle_idx]["Terminal voltage [V]"].entries
+            # So "Terminal voltage [V]" is likely correct for modern PyBaMM.
+            # The source code used "Voltage [V]". This might be old PyBaMM.
+            # I will use "Terminal voltage [V]" to be safe for this environment.
+            # Check available keys using .keys() to avoid implicit iteration issues
+            # Try to get voltage using common keys
+            try:
+                sim_data[cycle_str]['voltage_in_V'] = sim_sol.cycles[cycle]["Terminal voltage [V]"].entries
+            except KeyError:
+                try:
+                    sim_data[cycle_str]['voltage_in_V'] = sim_sol.cycles[cycle]["Voltage [V]"].entries
+                except KeyError:
+                    logger.warning(f"[Warning] Voltage variable not found in cycle {cycle}, setting to empty list.")
+                    sim_data[cycle_str]['voltage_in_V'] = []
+
+            logger.info(f"[Info] [{cycle_str}] processed.")
+
+        return sim_data
+    except Exception as e:
+        logger.exception(f"[Error] constructing sim data: {e}")
+        return {}
