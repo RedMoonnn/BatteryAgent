@@ -7,6 +7,44 @@ import pybamm
 
 logger = logging.getLogger(__name__)
 
+_CASADI_SOLVER_ALLOWED_KWARGS = {
+    "mode",
+    "rtol",
+    "atol",
+    "root_method",
+    "root_tol",
+    "max_step_decrease_count",
+    "dt_max",
+    "extrap_tol",
+    "on_extrapolation",
+    "extra_options_setup",
+    "extra_options_call",
+    "return_solution_if_failed_early",
+    "perturb_algebraic_initial_conditions",
+    "integrators_maxcount",
+}
+
+
+def _build_solver_from_pybamm_configs(pybamm_configs):
+    """
+    Build a CasadiSolver from pybamm config dict.
+    Accepts either:
+    - SOLVER: {mode: ..., dt_max: ..., extra_options_setup: {...}, ...}
+    - SOLVER: {kwargs: {...}}
+    """
+    solver_cfg = None
+    if isinstance(pybamm_configs, dict):
+        solver_cfg = pybamm_configs.get("SOLVER")
+
+    if isinstance(solver_cfg, dict) and isinstance(solver_cfg.get("kwargs"), dict):
+        solver_cfg = solver_cfg["kwargs"]
+
+    if isinstance(solver_cfg, dict):
+        kwargs = {k: v for k, v in solver_cfg.items() if k in _CASADI_SOLVER_ALLOWED_KWARGS and v is not None}
+        return pybamm.CasadiSolver(**kwargs)
+
+    return pybamm.CasadiSolver(mode="safe", dt_max=60)
+
 
 def build_simulation(
     configs,
@@ -50,7 +88,7 @@ def build_simulation(
         param.update(append_params, check_already_exists=False)
 
     # 4.求解器
-    solver = pybamm.CasadiSolver(mode="safe", dt_max=60)
+    solver = _build_solver_from_pybamm_configs(pybamm_configs)
     logger.info("Solver initialized successfully.")
 
     # 5.创建Simulation

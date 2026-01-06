@@ -12,6 +12,13 @@ MODEL_NAME: DFN
 MODEL_OPTIONS:
   SEI: reaction limited
   SEI film resistance: distributed
+SOLVER:
+  mode: safe
+  dt_max: 60
+  extra_options_setup:
+    max_num_steps: 2500
+    abstol: 1.0e-4
+    reltol: 1.0e-4
 SETTING_FILE: ../../generate_simulated_data/output/simulated_data_setting_SEI.yaml
 SINGLE_CYCLE:
 - Rest for 1 second
