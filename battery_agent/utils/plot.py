@@ -463,7 +463,7 @@ def plot_curves(sim,
 
 def plot_multiple_curves(sim,
                          ori_data=None,
-                         cycle_idxs=[1, 99, 299],
+                         cycle_idxs=(1, 99, 299),
                          is_plot=True,
                          is_save=False,
                          save_dir='./pybamm_output/compare_models',
@@ -476,6 +476,12 @@ def plot_multiple_curves(sim,
     context = f'{id} info:'
     detail_info = []
     for cycle_idx in cycle_idxs:
+        if cycle_idx >= len(sim.solution.cycles):
+            logger.warning(
+                f"Cycle {cycle_idx} not found in simulation solution (n_cycles={len(sim.solution.cycles)}). Skipping."
+            )
+            continue
+
         cycle_detail = {
             'cycle_idx': cycle_idx,
             'simulated': {},
@@ -601,10 +607,11 @@ def plot_multiple_curves(sim,
     return context, detail_info
 
 
-def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
-    """从 params.jsonl 中读取历史数据并绘制参数收敛轨迹 (针对 Agent)"""
+def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys, suffix=""):
+    """从 params.jsonl 中读取历史数据并绘制参数收敛轨迹 (针对 Agent)，分为几何参数和 SEI 参数两组分开绘制"""
     import json
     import yaml
+    import math
     from battery_agent.params import initial_params_for_first_cycle
     
     params_path = os.path.join(results_dir, 'params.jsonl')
@@ -615,12 +622,15 @@ def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
     history_params = []
     with open(params_path, 'r', encoding='utf-8') as f:
         for line in f:
-            data = json.loads(line)
-            # params.jsonl 每一行可能是一个 list (包含多个并行的建议)
-            # 我们取第一组建议作为主要轨迹展示
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                continue
             if isinstance(data, list) and len(data) > 0:
                 p = data[0]
-                # 如果是第一轮且为空，填充初始化参数
                 if not p and len(history_params) == 0:
                     p = {k: initial_params_for_first_cycle.get(k) for k in search_keys}
                 history_params.append(p)
@@ -633,63 +643,105 @@ def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
     rounds = list(range(1, len(history_params) + 1))
     
     # 2. 获取真值 (Ground Truth)
+    truth_params = {}
     try:
-        with open(yaml_path, 'r', encoding='utf-8') as f:
-            all_truths = yaml.safe_load(f)
-        truth_params = all_truths.get(test_id, {}).get('parameter_change', {})
+        if yaml_path and os.path.exists(yaml_path):
+            with open(yaml_path, 'r', encoding='utf-8') as f:
+                all_truths = yaml.safe_load(f) or {}
+
+            # test_id 可能是 int 或 str，尽量匹配
+            if test_id in all_truths:
+                truth_params = (all_truths.get(test_id) or {}).get('parameter_change', {}) or {}
+            elif str(test_id) in all_truths:
+                truth_params = (all_truths.get(str(test_id)) or {}).get('parameter_change', {}) or {}
+            else:
+                for k in all_truths:
+                    if str(k) == str(test_id):
+                        truth_params = (all_truths.get(k) or {}).get('parameter_change', {}) or {}
+                        break
     except Exception as e:
         logger.warning(f"Failed to load ground truth for plotting: {e}")
-        truth_params = {}
 
-    # 3. 绘图 (3x3 布局)
-    import matplotlib
-    matplotlib.use('Agg')
-    fig, axes = plt.subplots(3, 3, figsize=(18, 15))
-    fig.suptitle(f"Agent Parameter Identification Convergence (ID: {test_id})", fontsize=20)
-    axes = axes.flatten()
+    # 分组
+    sei_keys = [k for k in search_keys if "SEI" in k]
+    geom_keys = [k for k in search_keys if "SEI" not in k]
 
-    # 维护一个当前参数状态，用于前向填充 (Forward Fill)
-    current_state = {k: initial_params_for_first_cycle.get(k) for k in search_keys}
+    def _plot_group(keys, group_name, title_desc):
+        if not keys:
+            return
 
-    for i, param_name in enumerate(search_keys):
-        if i >= len(axes): break
-        ax = axes[i]
+        n_params = len(keys)
+        n_cols = 3
+        n_rows = math.ceil(n_params / n_cols)
         
-        # 提取并填充该参数的尝试轨迹
-        plot_y = []
-        last_val = current_state.get(param_name)
+        # 3. 绘图
+        try:
+            plt.switch_backend('Agg')
+        except Exception:
+            pass
+        fig, axes = plt.subplots(n_rows, n_cols, figsize=(6 * n_cols, 4 * n_rows))
         
-        for h in history_params:
-            val = h.get(param_name)
-            if val is not None:
-                last_val = val
-            plot_y.append(last_val)
+        # 处理只有一行或一列的特殊情况，确保 axes 是列表
+        if n_params == 1:
+            axes = [axes]
+        elif isinstance(axes, np.ndarray):
+            axes = axes.flatten()
         
-        if any(v is not None for v in plot_y):
-            ax.plot(rounds, plot_y, marker='o', label='Agent Suggestions', color='#4CAF50', alpha=0.7)
-        
-        # 绘制真值水平线
-        if param_name in truth_params:
-            truth_val = truth_params[param_name]
-            ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Ground Truth', linewidth=2)
+        title_suffix = f" - {suffix}" if suffix else ""
+        fig.suptitle(f"Agent {title_desc} Converg. (ID: {test_id}){title_suffix}", fontsize=18)
+
+        # 维护一个当前参数状态
+        current_state = {k: initial_params_for_first_cycle.get(k) for k in keys}
+
+        for i, param_name in enumerate(keys):
+            if i >= len(axes): break
+            ax = axes[i]
             
-            # 动态调整 y 轴范围
-            valid_plot_y = [v for v in plot_y if v is not None]
-            if valid_plot_y:
-                all_vals = valid_plot_y + [truth_val]
-                margin = (max(all_vals) - min(all_vals)) * 0.2
-                if margin == 0: margin = abs(truth_val) * 0.1 if truth_val != 0 else 0.1
-                ax.set_ylim(min(all_vals)-margin, max(all_vals)+margin)
+            # 提取并填充该参数的尝试轨迹
+            plot_y = []
+            last_val = current_state.get(param_name)
+            
+            for h in history_params:
+                val = h.get(param_name)
+                if val is not None:
+                    last_val = val
+                plot_y.append(last_val)
+            
+            if any(v is not None for v in plot_y):
+                ax.plot(rounds, plot_y, marker='o', label='Agent', color='#4CAF50', alpha=0.7)
+            
+            # 绘制真值水平线
+            if param_name in truth_params:
+                truth_val = truth_params[param_name]
+                ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Truth', linewidth=2)
+                
+                valid_plot_y = [v for v in plot_y if v is not None]
+                if valid_plot_y:
+                    all_vals = valid_plot_y + [truth_val]
+                    margin = (max(all_vals) - min(all_vals)) * 0.2
+                    if margin == 0: margin = abs(truth_val) * 0.1 if truth_val != 0 else 0.1
+                    ax.set_ylim(min(all_vals)-margin, max(all_vals)+margin)
 
-        ax.set_title(param_name.split('[')[0].strip(), fontsize=12)
-        ax.set_xlabel("Round Index")
-        ax.grid(True, alpha=0.3)
-        if i == 0: ax.legend()
+            ax.set_title(param_name.split('[')[0].strip(), fontsize=11)
+            ax.set_xlabel("Round")
+            ax.grid(True, alpha=0.3)
+            if i == 0: ax.legend()
+        
+        # 隐藏多余的子图
+        for j in range(i + 1, len(axes)):
+            axes[j].axis('off')
 
-    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
-    # 修改命名：增加 agent_ 前缀
-    convergence_plot_path = os.path.join(results_dir, 'plot', 'agent_parameter_convergence_trace.png')
-    os.makedirs(os.path.dirname(convergence_plot_path), exist_ok=True)
-    plt.savefig(convergence_plot_path)
-    plt.close()
-    logger.info(f"Agent convergence plot saved to {convergence_plot_path}")
+        plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+        
+        file_suffix = f"_{suffix}" if suffix else ""
+        filename = f'agent_trace_{group_name}{file_suffix}.png'
+        
+        convergence_plot_path = os.path.join(results_dir, 'plot', filename)
+        os.makedirs(os.path.dirname(convergence_plot_path), exist_ok=True)
+        plt.savefig(convergence_plot_path)
+        plt.close()
+        logger.info(f"Agent {group_name} convergence plot saved to {convergence_plot_path}")
+
+    # 分别绘制
+    _plot_group(geom_keys, "geometry", "Geometry")
+    _plot_group(sei_keys, "sei", "SEI")

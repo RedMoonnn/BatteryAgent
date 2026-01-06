@@ -14,6 +14,7 @@ from utils.bo import BOConfigManager, pbounds_to_ax_parameters
 from black_box import black_box_function
 from pybamm_runner import build_simulation, solve_simulation
 from utils.data import construct_sim_data
+from utils.plot import plot_parameter_convergence
 
 time_stamp, RESULTS_DIR = init_experiment(code_dir="BO", SEED=1234)
 
@@ -152,6 +153,10 @@ def run_bo_real_vs_sim(configs: BOConfigManager):
 
         logger.info("[INFO] Optimization results saved.")
 
+        # 绘制收敛图
+        logger.info("[INFO] Plotting parameter convergence...")
+        plot_parameter_convergence(RESULTS_DIR, None, None, search_keys=list(name_mapping.values()), suffix="real_vs_sim")
+
     except Exception as e:
         logger.error(f"[ERROR] An error occurred during execution: {e}",
                      exc_info=True)
@@ -286,6 +291,12 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
                 indent=4)
 
         logger.info("[INFO] Optimization results saved.")
+
+        # 绘制收敛图
+        logger.info("[INFO] Plotting parameter convergence...")
+        baseline_sim_config_path = configs.get("exp.SIM_VS_SIM.baseline_sim_config")
+        baseline_sim_id = configs.get("exp.SIM_VS_SIM.baseline_sim_id", 1)
+        plot_parameter_convergence(RESULTS_DIR, baseline_sim_config_path, baseline_sim_id, search_keys=list(name_mapping.values()), suffix="sim_vs_sim")
 
     except Exception as e:
         logger.error(f"[ERROR] An error occurred during execution: {e}",

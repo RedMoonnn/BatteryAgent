@@ -754,3 +754,200 @@ def plot_multiple_curves_sim_vs_sim(sim,
         plt.close(fig)  # 明确关闭图形以释放内存
 
     return context, detail_info
+
+
+def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys=None, suffix=""):
+    """
+    从 bo_records.jsonl 或 bo_sim_vs_sim_records.jsonl 中读取历史数据
+    并绘制参数收敛轨迹 (针对 Baseline)，分为几何参数和 SEI 参数两组分开绘制
+    """
+    import json
+    import yaml
+    import math
+
+    # 1. 尝试查找记录文件
+    record_files = ['bo_records.jsonl', 'bo_sim_vs_sim_records.jsonl']
+    candidates = []
+    for f_name in record_files:
+        p = os.path.join(results_dir, f_name)
+        if os.path.exists(p):
+            candidates.append(p)
+    
+    if not candidates:
+        logger.warning(f"No BO record file found in {results_dir}")
+        return
+    
+    # 如果两个文件都存在，优先选择最近更新的那个（避免同一 results_dir 跑过多个实验时选错）
+    params_path = max(candidates, key=os.path.getmtime)
+    logger.info(f"Using BO record file for convergence plot: {os.path.basename(params_path)}")
+
+    # 1. 加载历史数据
+    history_params = []
+    with open(params_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            try:
+                data = json.loads(line)
+                # Baseline 记录格式: {"parameters": {...}, ...}
+                if "parameters" in data:
+                    history_params.append(data["parameters"])
+            except json.JSONDecodeError:
+                continue
+    
+    if not history_params:
+        logger.warning("No valid history parameters found")
+        return
+
+    rounds = list(range(1, len(history_params) + 1))
+    
+    # 2. 获取真值 (Ground Truth)
+    # 如果参数中有 True/False，yaml可能加载为 boolean，需注意
+    truth_params = {}
+    try:
+        if yaml_path and os.path.exists(yaml_path):
+            with open(yaml_path, 'r', encoding='utf-8') as f:
+                all_truths = yaml.safe_load(f)
+            # test_id 可能是 int 或 str，尝试匹配
+            if test_id in all_truths:
+                truth_params = all_truths[test_id].get('parameter_change', {})
+            elif str(test_id) in all_truths:
+                truth_params = all_truths[str(test_id)].get('parameter_change', {})
+            else:
+                # 尝试用 key 匹配
+                for k in all_truths:
+                    if str(k) == str(test_id):
+                        truth_params = all_truths[k].get('parameter_change', {})
+                        break
+    except Exception as e:
+        logger.warning(f"Failed to load ground truth for plotting: {e}")
+
+    # 如果没有传入 search_keys，从历史数据中获取
+    if not search_keys and history_params:
+        search_keys = list(history_params[0].keys())
+        
+    if not search_keys:
+        return
+
+    # 兼容：pipeline 可能传入“原始参数名”（包含空格/括号等），但记录文件里是 Ax 的 cleaned_name
+    history_keyset = set(history_params[0].keys()) if history_params else set()
+    
+    def _clean_param_name(name: str) -> str:
+        return (name.replace(" ", "_")
+                    .replace("[", "")
+                    .replace("]", "")
+                    .replace("(", "")
+                    .replace(")", ""))
+    
+    keys_to_use = []
+    display_name = {}  # key_in_history -> display_name(尽量用原始名，便于读图/对齐truth)
+    missing = []
+    for k in search_keys:
+        if k in history_keyset:
+            keys_to_use.append(k)
+            display_name[k] = k
+            continue
+        ck = _clean_param_name(k)
+        if ck in history_keyset:
+            keys_to_use.append(ck)
+            display_name[ck] = k
+            continue
+        missing.append(k)
+    
+    if missing:
+        logger.warning(f"Some parameters not found in BO records; skipped. count={len(missing)}")
+    
+    if not keys_to_use:
+        logger.warning("No matching parameters found for convergence plotting.")
+        return
+    
+    # 分组（基于展示名判断 SEI/Geometry）
+    sei_keys = [k for k in keys_to_use if "SEI" in display_name.get(k, k)]
+    geom_keys = [k for k in keys_to_use if "SEI" not in display_name.get(k, k)]
+
+    def _plot_group(keys, group_name, title_desc):
+        if not keys:
+            return
+
+        n_params = len(keys)
+        n_cols = 3
+        # 即使只有一个参数，也要保证是 grid 形式
+        n_rows = math.ceil(n_params / n_cols)
+        
+        # 3. 绘图
+        try:
+            plt.switch_backend('Agg')  # 使用非交互式后端
+        except Exception:
+            pass
+        
+        fig, axes = plt.subplots(n_rows, n_cols, figsize=(6 * n_cols, 4 * n_rows))
+        
+        # 统一 axes 为 list
+        if n_params == 1:
+            axes = [axes]
+        elif isinstance(axes, np.ndarray):
+            axes = axes.flatten()
+        
+        title_suffix = f" - {suffix}" if suffix else ""
+        fig.suptitle(f"Baseline {title_desc} Converg. (ID: {test_id}){title_suffix}", fontsize=18)
+
+        for i, param_name in enumerate(keys):
+            if i >= len(axes): break
+            ax = axes[i]
+            show_name = display_name.get(param_name, param_name)
+            
+            # 提取该参数的这一轮次的所有值
+            plot_y = []
+            for h in history_params:
+                # 如果某次没有该参数，用 None 填充或者取上一次的值？这里只有一种情况就是一直有
+                val = h.get(param_name)
+                plot_y.append(val)
+            
+            # 绘制 Baseline 曲线
+            valid_y = [y for y in plot_y if y is not None]
+            valid_x = [r for r, y in zip(rounds, plot_y) if y is not None]
+            
+            if valid_y:
+                ax.plot(valid_x, valid_y, marker='x', label='Baseline (BO)', color='#2196F3', alpha=0.8)
+            
+            # 绘制真值水平线
+            if show_name in truth_params:
+                truth_val = truth_params[show_name]
+                ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Truth', linewidth=2)
+                
+                # 调整 Y 轴范围以包含真值和预测值
+                all_vals = valid_y + [truth_val]
+                if all_vals:
+                    mn, mx = min(all_vals), max(all_vals)
+                    margin = (mx - mn) * 0.2 if mx != mn else abs(mx) * 0.1
+                    if margin == 0: margin = 0.1
+                    ax.set_ylim(mn - margin, mx + margin)
+
+            ax.set_title(show_name, fontsize=10) # 尽量用原始参数名
+            ax.set_xlabel("Trial")
+            ax.grid(True, alpha=0.3)
+            if i == 0: ax.legend()
+        
+        # 隐藏多余的子图
+        if isinstance(axes, (list, np.ndarray)):
+            for j in range(i + 1, len(axes)):
+                axes[j].axis('off')
+
+        plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+        
+        file_suffix = f"_{suffix}" if suffix else ""
+        filename = f'baseline_trace_{group_name}{file_suffix}.png'
+        
+        convergence_plot_path = os.path.join(results_dir, 'plot', filename)
+        os.makedirs(os.path.dirname(convergence_plot_path), exist_ok=True)
+        try:
+            plt.savefig(convergence_plot_path)
+            logger.info(f"Baseline {group_name} convergence plot saved to {convergence_plot_path}")
+        except Exception as e:
+            logger.error(f"Failed to save plot {filename}: {e}")
+        finally:
+            plt.close(fig)
+
+    # 分别绘制
+    if geom_keys:
+        _plot_group(geom_keys, "geometry", "Geometry")
+    if sei_keys:
+        _plot_group(sei_keys, "sei", "SEI")
