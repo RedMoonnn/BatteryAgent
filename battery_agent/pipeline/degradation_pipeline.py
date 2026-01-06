@@ -5,7 +5,6 @@ import pybamm
 from tqdm import tqdm
 
 from utils.exp import get_configs, init_experiment, save_to_jsonl
-from utils.llm import call_llm_for_params_to_update
 from utils.data import load_and_visualize_real_data, load_battery_data, load_simulated_battery_data, make_cccv
 from memory import BatteryAgentMemory
 
@@ -13,6 +12,7 @@ from battery_agent.simulation import BatterySimulator
 from battery_agent.analysis import ResultAnalyzer
 from battery_agent.schemas import SimulationConfig
 from battery_agent.constants import SEARCH_KEYS
+from battery_agent.agent import BatteryDesignAgent
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +58,14 @@ def degradation_pipeline(
         memory_path=os.path.join(RESULTS_DIR, "memory.jsonl"))
 
     # Initialize Modules
+    # Initialize Modules
     simulator = BatterySimulator()
     analyzer = ResultAnalyzer(results_dir=RESULTS_DIR)
+    agent = BatteryDesignAgent(
+        memory=battery_agent_memory, 
+        search_keys=SEARCH_KEYS, 
+        llm_configs=llm_configs
+    )
 
     # Pre-fetch voltage limits
     try:
@@ -132,8 +138,7 @@ def degradation_pipeline(
             cycle_description += context
 
         # 4. Agent Interaction
-        from utils.llm import generate_first_cycle_message
-
+        
         # Image path (assumes first sub-experiment)
         image_path = None
         if llm_configs['PROMPT']['WITH_FIGURE']:
@@ -143,38 +148,33 @@ def degradation_pipeline(
             proto_desc = f"Charge at {ori_settings['charge_c_rate']}C, Discharge at {ori_settings['discharge_c_rate']}C" if isinstance(ori_settings, dict) else "Standard Protocol"
             protocols = f"The protocols are: [{proto_desc}]"
             
-            messages = generate_first_cycle_message(
-                    new_params,
-                    cycle_description,
+            messages = agent.generate_message(
+                    current_params=new_params,
+                    cycle_description=cycle_description,
+                    round_index=round_index,
                     image_path=image_path,
                     protocols=protocols,
-                    cycle_idxs=cycle_idxs, 
-                    parameter_set=param_name,
-                    model_name=model_name,
                     multi_modal=multi_modal,
-                    search_keys=SEARCH_KEYS,
-                    round_index=round_index)
+                    cycle_idxs=cycle_idxs)
         else:
-            messages = generate_first_cycle_message(
-                new_params, 
-                cycle_description,
+            messages = agent.generate_message(
+                current_params=new_params, 
+                cycle_description=cycle_description,
+                round_index=round_index,
                 image_path=image_path,
                 multi_modal=multi_modal,
-                search_keys=SEARCH_KEYS,
-                round_index=round_index)
+                cycle_idxs=cycle_idxs)
 
         battery_agent_memory.add_messages_memory(messages)
         logger.info(f"[Info] Message generated.")
 
         # API Call
         logger.info(f"[Info] Calling LLM...")
-        llm_response, param_groups_list = call_llm_for_params_to_update(
-            mode="first_cycle", # Note: 'first_cycle' mode in utils/llm seems to handle general param updates too?
+        llm_response, param_groups_list = agent.propose_parameters(
+            mode="first_cycle",
             messages=battery_agent_memory.get_messages_memory(),
-            multi_vote_number=get_configs(config_type="exp", config_name="MULTI_VOTE_NUMBER"),
-            all_messages_jsonl_path=all_messages_jsonl_path,
-            time_stamp=time_stamp,
-            search_keys=SEARCH_KEYS
+            multi_vote_number=exp_configs["MULTI_VOTE_NUMBER"],
+            log_path=all_messages_jsonl_path
         )
         
         # Retry loop
@@ -182,13 +182,11 @@ def degradation_pipeline(
         while (not param_groups_list) and (retry < 3):
              if time.time() - start_time > 10000: return
              time.sleep(3)
-             llm_response, param_groups_list = call_llm_for_params_to_update(
+             llm_response, param_groups_list = agent.propose_parameters(
                 mode="first_cycle",
                 messages=battery_agent_memory.get_messages_memory(),
-                multi_vote_number=get_configs(config_type="exp", config_name="MULTI_VOTE_NUMBER"),
-                all_messages_jsonl_path=all_messages_jsonl_path,
-                time_stamp=time_stamp,
-                search_keys=SEARCH_KEYS
+                multi_vote_number=exp_configs["MULTI_VOTE_NUMBER"],
+                log_path=all_messages_jsonl_path
             )
              retry += 1
              
