@@ -73,11 +73,11 @@ def main():
     logger.info(f"[Backup] Code backed up to: {code_backup_path}")
 
     if args.pipeline_name == "degradation_pipeline":
-        degradation_pipeline(RESULTS_DIR, time_stamp, ori_settings=ori_settings)
+        degradation_pipeline(RESULTS_DIR, time_stamp, ori_settings=ori_settings, yaml_path=args.yaml_path, test_id=args.test_id)
 
     
     elif args.pipeline_name == "first_cycle_pipeline":
-        first_cycle_pipeline(RESULTS_DIR, time_stamp, multi_modal=args.multi_modal, ori_settings=ori_settings)
+        first_cycle_pipeline(RESULTS_DIR, time_stamp, multi_modal=args.multi_modal, ori_settings=ori_settings, yaml_path=args.yaml_path, test_id=args.test_id)
 
     else:
         raise ValueError(f"Invalid pipeline name: {args.pipeline_name}")

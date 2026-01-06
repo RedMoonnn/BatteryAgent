@@ -119,11 +119,11 @@ class BatterySimulator:
         # Default experiment fallback (CALCE) if empty list
         # This fallback logic was in the original pybamm_runner.
         return pybamm.Experiment([(
-            "Rest for 120 second",
-            "Charge at C/2 until 4.2 V",
-            "Rest for 120 second",
-            "Hold at 4.2 V until 50 mA",
+            "Rest for 1 second",
+            "Charge at 0.2C until 4.2 V",
+            "Rest for 1 second",
+            "Hold at 4.2 V until C/20",
             "Rest for 90 second",
-            "Discharge at C/2 until 2.7 V",
+            "Discharge at 0.2C until 2.5 V",
             "Rest for 90 second",
         )] * 1) # Default to 1 cycle if unspecified, or let caller control cycles

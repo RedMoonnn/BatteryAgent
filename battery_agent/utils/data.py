@@ -12,6 +12,10 @@ logger = logging.getLogger(__name__)
 
 def load_and_visualize_real_data(time_stamp: str):
     real_data = load_battery_data()
+    if real_data is None:
+        logger.error("[Error] real_data is None, cannot visualize.")
+        return None
+    
     logger.info(
         f"[Info] Real cycle data keys: {real_data['cycle_data'][0].keys()}")
 

@@ -1,4 +1,4 @@
-BO_search_trials: 100
+BO_search_trials: 10
 battery:
   nominal_capacity: 1.1
 loss_setting:

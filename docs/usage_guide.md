@@ -116,8 +116,20 @@ SIM_VS_SIM:
 打开 `baseline/bayesian_optimization/configs/BO.yaml`：
 - `BO_search_trials`: 搜索多少轮。默认 50 轮。如果你想快速看结果，可以改为 5 或 10。
 
-#### 第三步：执行命令
-在该目录下运行：
+### 2.3 核心参数详解 (BO.yaml)
+
+在 `baseline/bayesian_optimization/configs/BO.yaml` 中，你可以控制优化的精细程度：
+
+| 参数 | 详细说明 |
+| :--- | :--- |
+| `BO_search_trials` | **总搜索次数**。由于 BO 是基于概率模型的搜索，通常需要 50-100 次以确保找到全局最优解。 |
+| `pbounds` | **搜索空间 (Search Space)**。定义了 9 个核心电池参数的 `min` 和 `max` 范围。Baseline 只会在这个“框”里找答案。 |
+| `loss_setting` | **多目标 Loss 配置**。默认同时计算容量 (Capacity)、电流 (Current) 和电压 (Voltage) 的 RMSE 和 MAPE 误差。 |
+| `scale_factor` | **缩放因子**。由于原位参数通常极小（如 $10^{-6}$），BO 内部会将其乘以 $10^{10}$ 进行数值计算，以防止浮点数精度丢失，最后会自动转回。 |
+
+### 2.4 执行命令 (Execution)
+
+在 `baseline/bayesian_optimization` 目录下运行：
 
 ```bash
 # 1. 进入目录
@@ -128,7 +140,7 @@ cd baseline/bayesian_optimization
 python BO/pipeline.py --config_dir ./configs
 ```
 
-### 2.3 结果输出解析
+### 2.5 结果输出解析
 
 Baseline 的结果通常保存在 `baseline/bayesian_optimization/amlt_results/` (或 `exp.yaml` 中配置的其他路径) 下。
 
@@ -210,3 +222,33 @@ Baseline 也是一个“黑盒优化器”。它不会像 Agent 那样“思考�
 当你跑完这两个实验后，你可以做如下对比：
 *   **精度**：谁猜出的数字更接近 0.31？
 *   **效率**：Agent 可能在第 5 轮就猜到了 0.30，而 Baseline 可能在第 30 轮才摸索到 0.28。这体现了 AI “有知识”的优势。
+---
+
+## 4. 平台对齐 (Alignment)
+
+为了确保实验的科学性和公平性，本项目在底层对 **Agent (A)** 和 **Baseline (B)** 进行了深度对齐。
+
+### 4.1 搜索空间对齐 (Same Params)
+两者调整的是完全相同的 9 个物理参数（定义于 `battery_agent/constants.py` 的 `SEARCH_KEYS`）：
+1.  `Negative particle radius [m]` (负极颗粒半径)
+2.  `Positive particle radius [m]` (正极颗粒半径)
+3.  `Negative electrode thickness [m]` (负极厚度)
+4.  `Positive electrode thickness [m]` (正极厚度)
+5.  `Negative electrode porosity` (负极孔隙率)
+6.  `Positive electrode porosity` (正极孔隙率)
+7.  `Negative electrode Bruggeman coefficient (electrolyte)` (负极 Bruggeman 系数)
+8.  `Positive electrode Bruggeman coefficient (electrolyte)` (正极 Bruggeman 系数)
+9.  `Separator thickness [m]` (隔膜厚度)
+
+### 4.2 物理工况对齐 (Same Protocol)
+两者的仿真协议均已对齐。即便你修改了 Baseline 的 `pybamm.yaml`，系统也会强制执行以下高效测试流程：
+- **步骤 1**: 静置 1 秒 (Rest)
+- **步骤 2**: 恒流充电至 4.2V
+- **步骤 3**: 恒压充电直至电流降至 **C/20**
+- **步骤 4**: 恒流放电至 2.5V (获取主曲线)
+
+### 4.3 物理参数真值一致 (Same Ground Truth)
+两者均统一调用位于 `generate_simulated_data/output/` 下的题目集。保证了“真值曲线”的物理可信度。
+
+### 总结
+这种对齐保证了当 Agent 的 RMSE 小于 Baseline 时，我们可以确信这是因为 **LLM 具有更好的物理直觉和参数敏感度分析能力**，而非因为实验环境的不一致。

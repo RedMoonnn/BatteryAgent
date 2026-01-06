@@ -6,6 +6,9 @@ import yaml
 import csv
 from tqdm import tqdm
 import os
+import matplotlib.pyplot as plt
+import matplotlib
+matplotlib.use('Agg') # 使用非交互式后端以在后台运行
 
 from ax.service.ax_client import AxClient, ObjectiveProperties
 
@@ -20,10 +23,19 @@ from battery_agent.utils.data import construct_sim_data
 current_file_path = os.path.abspath(__file__)
 # 获取 BO 目录的路径
 bo_dir = os.path.dirname(current_file_path)
+# 获取项目根目录 (从 baseline/bayesian_optimization/BO 向上三级)
+project_root = os.path.dirname(os.path.dirname(os.path.dirname(bo_dir)))
 # 获取 configs 目录的路径
 configs_dir = os.path.join(os.path.dirname(bo_dir), "configs")
+# 设置结果保存的根目录
+results_base_dir = os.path.join(project_root, "results")
 
-time_stamp, RESULTS_DIR = init_experiment(code_dir=bo_dir, config_src_dir=configs_dir, SEED=1234)
+time_stamp, RESULTS_DIR = init_experiment(
+    results_dir=os.path.join(results_base_dir, "{time_stamp}"),
+    code_dir=bo_dir,
+    config_src_dir=configs_dir,
+    SEED=1234
+)
 
 
 def parse_args():
@@ -263,6 +275,12 @@ def run_bo_sim_vs_sim(configs: BOConfigManager):
 
             logger.info(f"[INFO] Trial {exp_idx} completed.")
 
+            # --- 新增：动态绘制参数辨识收敛图 ---
+            try:
+                plot_parameter_convergence(RESULTS_DIR, configs, name_mapping, scale_factor)
+            except Exception as plot_e:
+                logger.warning(f"[WARNING] Failed to plot convergence: {plot_e}")
+
         # 保存结果
         best_parameters, values = ax_client.get_best_parameters()
 
@@ -437,6 +455,69 @@ def get_sim_baseline_data(configs: BOConfigManager):
         logger.error(f"[ERROR] Error in baseline PyBaMM simulation: {e}")
         print(f"[ERROR] Error in baseline PyBaMM simulation: {e}")
         return None
+
+
+def plot_parameter_convergence(results_dir, configs, name_mapping, scale_factor):
+    """从 jsonl 记录中读取历史数据并绘制参数收敛轨迹"""
+    records_path = os.path.join(results_dir, 'bo_sim_vs_sim_records.jsonl')
+    if not os.path.exists(records_path):
+        return
+
+    # 1. 加载历史数据
+    history = []
+    with open(records_path, 'r') as f:
+        for line in f:
+            history.append(json.loads(line))
+    
+    if not history:
+        return
+
+    trials = [h['exp_idx'] for h in history]
+    
+    # 获取要绘制的参数列表 (name_mapping 的 values 是原始名称)
+    params_to_plot = list(name_mapping.values())
+    
+    # 2. 获取真值 (Ground Truth)
+    baseline_config_path = configs.get("exp.SIM_VS_SIM.baseline_sim_config")
+    baseline_id = configs.get("exp.SIM_VS_SIM.baseline_sim_id")
+    with open(baseline_config_path, 'r') as f:
+        all_truths = yaml.safe_load(f)
+    truth_params = all_truths.get(baseline_id, {}).get('parameter_change', {})
+
+    # 3. 绘图 (3x3 布局)
+    fig, axes = plt.subplots(3, 3, figsize=(18, 15))
+    fig.suptitle(f"Parameter Identification Convergence (ID: {baseline_id})", fontsize=20)
+    axes = axes.flatten()
+
+    for i, param_name in enumerate(params_to_plot):
+        if i >= len(axes): break
+        ax = axes[i]
+        
+        # 提取该参数的尝试轨迹
+        # 注意：history['parameters'] 中的 key 是经过 ax 转换后的短名称 (name_mapping 的 key)
+        # 我们需要找到反向映射
+        short_name = [k for k, v in name_mapping.items() if v == param_name][0]
+        y_values = [h['parameters'][short_name] for h in history]
+        
+        ax.plot(trials, y_values, marker='o', label='Trial Values', color='#2196F3')
+        
+        # 绘制真值水平线 (如果有的话)
+        if param_name in truth_params:
+            truth_val = truth_params[param_name]
+            ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Ground Truth')
+            # 动态调整 y 轴范围以包含真值和尝试值
+            all_vals = y_values + [truth_val]
+            margin = (max(all_vals) - min(all_vals)) * 0.1
+            ax.set_ylim(min(all_vals)-margin, max(all_vals)+margin)
+
+        ax.set_title(param_name.split('[')[0].strip(), fontsize=12)
+        ax.set_xlabel("Trial Index")
+        ax.grid(True, alpha=0.3)
+        if i == 0: ax.legend()
+
+    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+    plt.savefig(os.path.join(results_dir, 'parameter_convergence_trace.png'))
+    plt.close()
 
 
 if __name__ == "__main__":

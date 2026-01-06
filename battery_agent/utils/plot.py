@@ -599,3 +599,82 @@ def plot_multiple_curves(sim,
         plt.close()
 
     return context, detail_info
+
+
+def plot_parameter_convergence(results_dir, yaml_path, test_id, search_keys):
+    """从 params.jsonl 中读取历史数据并绘制参数收敛轨迹 (针对 Agent)"""
+    import json
+    import yaml
+    params_path = os.path.join(results_dir, 'params.jsonl')
+    if not os.path.exists(params_path):
+        return
+
+    # 1. 加载历史数据
+    history_params = []
+    with open(params_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            data = json.loads(line)
+            # params.jsonl 每一行可能是一个 list (包含多个并行的建议)
+            # 我们取第一组建议作为主要轨迹展示
+            if isinstance(data, list) and len(data) > 0:
+                history_params.append(data[0])
+            elif isinstance(data, dict):
+                history_params.append(data)
+    
+    if not history_params:
+        return
+
+    rounds = list(range(1, len(history_params) + 1))
+    
+    # 2. 获取真值 (Ground Truth)
+    try:
+        with open(yaml_path, 'r', encoding='utf-8') as f:
+            all_truths = yaml.safe_load(f)
+        truth_params = all_truths.get(test_id, {}).get('parameter_change', {})
+    except Exception as e:
+        logger.warning(f"Failed to load ground truth for plotting: {e}")
+        truth_params = {}
+
+    # 3. 绘图 (3x3 布局)
+    import matplotlib
+    matplotlib.use('Agg')
+    fig, axes = plt.subplots(3, 3, figsize=(18, 15))
+    fig.suptitle(f"Agent Parameter Identification Convergence (ID: {test_id})", fontsize=20)
+    axes = axes.flatten()
+
+    for i, param_name in enumerate(search_keys):
+        if i >= len(axes): break
+        ax = axes[i]
+        
+        # 提取该参数的尝试轨迹
+        y_values = [h.get(param_name, None) for h in history_params]
+        # 过滤掉 None 节点
+        valid_indices = [idx for idx, val in enumerate(y_values) if val is not None]
+        plot_rounds = [rounds[idx] for idx in valid_indices]
+        plot_y = [y_values[idx] for idx in valid_indices]
+        
+        if plot_y:
+            ax.plot(plot_rounds, plot_y, marker='o', label='Agent Suggestions', color='#4CAF50')
+        
+        # 绘制真值水平线
+        if param_name in truth_params:
+            truth_val = truth_params[param_name]
+            ax.axhline(y=truth_val, color='#F44336', linestyle='--', label='Ground Truth')
+            
+            # 动态调整 y 轴范围
+            if plot_y:
+                all_vals = plot_y + [truth_val]
+                margin = (max(all_vals) - min(all_vals)) * 0.1
+                if margin == 0: margin = abs(truth_val) * 0.1 if truth_val != 0 else 0.1
+                ax.set_ylim(min(all_vals)-margin, max(all_vals)+margin)
+
+        ax.set_title(param_name.split('[')[0].strip(), fontsize=12)
+        ax.set_xlabel("Round Index")
+        ax.grid(True, alpha=0.3)
+        if i == 0: ax.legend()
+
+    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+    convergence_plot_path = os.path.join(results_dir, 'plot', 'parameter_convergence_trace.png')
+    os.makedirs(os.path.dirname(convergence_plot_path), exist_ok=True)
+    plt.savefig(convergence_plot_path)
+    plt.close()

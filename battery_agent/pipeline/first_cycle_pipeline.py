@@ -14,6 +14,7 @@ from battery_agent.analysis import ResultAnalyzer
 from battery_agent.schemas import SimulationConfig
 from battery_agent.constants import SEARCH_KEYS
 from battery_agent.agent import BatteryDesignAgent
+from battery_agent.utils.plot import plot_parameter_convergence
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,9 @@ def first_cycle_pipeline(
     RESULTS_DIR: str,
     time_stamp: str,
     multi_modal: bool = False,
-    ori_settings: dict= None
+    ori_settings: dict = None,
+    yaml_path: str = None,
+    test_id: int = None
 ):
     logger.info(f"[Info] First cycle pipeline starts.")
     
@@ -50,7 +53,7 @@ def first_cycle_pipeline(
         ori_data = load_simulated_battery_data(ori_settings, cycle_len=cycle_idxs[-1]+1)
     else:
         param_name = pybamm_configs['DEFAULT_PARAMS_SET']
-        model_name = pybamm_configs['DFN']
+        model_name = pybamm_configs['MODEL_NAME']
         param_groups_list = [initial_params_for_first_cycle.copy()]
         # Data loading
         calce = load_battery_data()
@@ -195,3 +198,10 @@ def first_cycle_pipeline(
         }])
         
         logger.info(f"[Info] Params to search updated.")
+        
+        # --- NEW: Plot Parameter Convergence ---
+        if yaml_path and test_id is not None:
+            try:
+                plot_parameter_convergence(RESULTS_DIR, yaml_path, test_id, SEARCH_KEYS)
+            except Exception as e:
+                logger.warning(f"Failed to plot parameter convergence: {e}")

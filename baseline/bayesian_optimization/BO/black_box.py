@@ -45,7 +45,8 @@ def black_box_function_real_vs_sim(exp_idx, configs, time_stamp,
                                    scale_factor):
     """Real Data vs Sim Black Box"""
     iteration_start_time = time.time()
-    total_loss = -1e6
+    total_loss = 1e6 # Default high loss
+    loss_list = {}
 
     # 1. Parameter Prep
     fixed_parameters = configs.get("BO.fixed_parameters", {})
@@ -56,22 +57,16 @@ def black_box_function_real_vs_sim(exp_idx, configs, time_stamp,
         for k, v in parameterization.items()
     }
     
-    # Merge fixed parameters for the simulation call if needed, 
-    # but BatterySimulator usually takes params_to_update separately.
-    # If fixed_parameters are structural (like cell capacity), they should be in params_to_update 
-    # OR handled by the default param set.
-    # For compatibility, let's merge them into params_to_update.
     if fixed_parameters:
         params_to_update.update(fixed_parameters)
 
     # 2. Setup Modules
     simulator = BatterySimulator()
-    # For analysis, simplistic direct loss calc here or reuse analyzer
-    # Since BO has its own LossFactory logic (custom weights etc), we might just use Simulator for generation
-    # and keep the BO-specific loss logic here to minimize disruption to BO config structure.
     
     try:
         real_data = load_and_visualize_real_data(time_stamp=time_stamp)
+        if real_data is None:
+             raise ValueError("Real data could not be loaded.")
         
         # 3. Config & Run
         pybamm_configs = configs.get("pybamm")
@@ -81,13 +76,9 @@ def black_box_function_real_vs_sim(exp_idx, configs, time_stamp,
             params_to_update=params_to_update,
             model_options=pybamm_configs.get("MODEL_OPTIONS"),
             test_id=f"bo_exp_{exp_idx}",
-            # BO typically uses fixed EXPERIMENT cycles defined in config
-            experiment_protocol=None # Simulator will use default or we need to pass experiment list if complex
+            experiment_protocol=None
         )
         
-        # Note: If BO needs specific cycling, we should construct it. 
-        # The original code did: EXPERIMENT = [SINGLE_CYCLE] * configs.get("exp.EXP_CYCLES")
-        # We need to replicate this given we don't have the original 'build_simulation' helper.
         cycles = configs.get("exp.EXP_CYCLES", 1)
         single_cycle = pybamm_configs.get("SINGLE_CYCLE")
         if single_cycle:
@@ -99,19 +90,16 @@ def black_box_function_real_vs_sim(exp_idx, configs, time_stamp,
         
         if not result.success:
             logger.info(f"[Error] Simulation failed: {result.error_message}")
-            return (-abs(total_loss), 0.0), {}, total_loss
+            return {"black_box_output": (-abs(total_loss), 0.0)}, {}, total_loss
 
         # 4. Data Construction & Loss
-        # We need 'construct_sim_data' to format it for the specific LossFactory BO uses.
         sim_data = construct_sim_data(result.solution)
         
-        loss_list = {}
         for loss_name in configs.get("BO.loss_setting.loss_type").keys():
             loss_list[loss_name] = {"loss_name": loss_name}
             loss_calculator = LossFactory.get_loss(loss_name)
             
             try:
-                # Provide args expected by LossFactory
                 kwargs = {
                     'calculate_type': configs.get(f"BO.loss_setting.loss_type.{loss_name}.calculate_type"),
                     'calculate_cycles': configs.get(f"BO.loss_setting.loss_type.{loss_name}.calculate_cycles"),
@@ -121,27 +109,95 @@ def black_box_function_real_vs_sim(exp_idx, configs, time_stamp,
                 loss_list[loss_name]["loss_value"] = loss_value
             except Exception as e:
                 logger.error(f"[ERROR] {loss_name} calc failed: {e}")
-                loss_list[loss_name]["loss_value"] = -1e6
+                loss_list[loss_name]["loss_value"] = 1e6
 
         total_loss = LossFactory.get_loss("total").calculate_loss(loss_list=loss_list)
 
     except Exception as e:
         logger.error(f"[ERROR] Black box exception: {e}", exc_info=True)
-        return (-abs(total_loss), 0.0), {}, total_loss
-
-    finally:
-        iteration_end_time = time.time()
-        logger.info(f"[INFO] Iteration time: {iteration_end_time - iteration_start_time:.2f}s")
         return {"black_box_output": (-abs(total_loss), 0.0)}, loss_list, total_loss
+
+    iteration_end_time = time.time()
+    logger.info(f"[INFO] Iteration time: {iteration_end_time - iteration_start_time:.2f}s")
+    return {"black_box_output": (-abs(total_loss), 0.0)}, loss_list, total_loss
 
 def black_box_function_sim_vs_sim(exp_idx, configs, time_stamp,
                                   parameterization, name_mapping, scale_factor,
                                   baseline_sim_data):
-    """Sim vs Sim Black Box (Optimized)"""
-    # ... Similar refactoring logic applies here using BatterySimulator ...
-    # For brevity in this demo, implementation is skipped but follows identical pattern:
-    # 1. Scale params
-    # 2. Simulator.run()
-    # 3. Compare result.solution with baseline_sim_data
-    # 4. Return loss
-    return black_box_function_real_vs_sim(exp_idx, configs, time_stamp, parameterization, name_mapping, scale_factor)
+    """Sim vs Sim Black Box"""
+    iteration_start_time = time.time()
+    total_loss = 1e6
+    loss_list = {}
+
+    # 1. Parameter Prep
+    fixed_parameters = configs.get("BO.fixed_parameters", {})
+    
+    # Scale back
+    params_to_update = {
+        name_mapping[k]: (v / scale_factor)
+        for k, v in parameterization.items()
+    }
+    
+    if fixed_parameters:
+        params_to_update.update(fixed_parameters)
+
+    # 2. Setup Modules
+    simulator = BatterySimulator()
+    
+    try:
+        if baseline_sim_data is None:
+             raise ValueError("Baseline simulation data is missing.")
+        
+        # 3. Config & Run
+        pybamm_configs = configs.get("pybamm")
+        sim_config = SimulationConfig(
+            model_name=pybamm_configs.get("MODEL_NAME", "SPMe"),
+            param_set_name=pybamm_configs.get("DEFAULT_PARAMS_SET", "Chen2020"),
+            params_to_update=params_to_update,
+            model_options=pybamm_configs.get("MODEL_OPTIONS"),
+            test_id=f"bo_sim_vs_sim_exp_{exp_idx}",
+            experiment_protocol=None
+        )
+        
+        cycles = configs.get("exp.EXP_CYCLES", 1)
+        single_cycle = pybamm_configs.get("SINGLE_CYCLE")
+        if single_cycle:
+             cycle_tuple = tuple(single_cycle)
+             sim_config.experiment_protocol = [cycle_tuple] * cycles
+
+        logger.info(f"[INFO] Running Simulation for Trial {exp_idx}...")
+        result = simulator.run(sim_config)
+        
+        if not result.success:
+            logger.info(f"[Error] Simulation failed: {result.error_message}")
+            return {"black_box_output": (-abs(total_loss), 0.0)}, {}, total_loss
+
+        # 4. Data Construction & Loss
+        sim_data = construct_sim_data(result.solution)
+        
+        for loss_name in configs.get("BO.loss_setting.loss_type").keys():
+            loss_list[loss_name] = {"loss_name": loss_name}
+            loss_calculator = LossFactory.get_loss(loss_name)
+            
+            try:
+                kwargs = {
+                    'calculate_type': configs.get(f"BO.loss_setting.loss_type.{loss_name}.calculate_type"),
+                    'calculate_cycles': configs.get(f"BO.loss_setting.loss_type.{loss_name}.calculate_cycles"),
+                    'experiment_type': "sim_vs_sim"
+                }
+                # Use baseline_sim_data as the reference
+                loss_value = loss_calculator.calculate_loss(baseline_sim_data, sim_data, **kwargs)
+                loss_list[loss_name]["loss_value"] = loss_value
+            except Exception as e:
+                logger.error(f"[ERROR] {loss_name} calc failed: {e}")
+                loss_list[loss_name]["loss_value"] = 1e6
+
+        total_loss = LossFactory.get_loss("total").calculate_loss(loss_list=loss_list)
+
+    except Exception as e:
+        logger.error(f"[ERROR] Black box exception in sim_vs_sim: {e}", exc_info=True)
+        return {"black_box_output": (-abs(total_loss), 0.0)}, loss_list, total_loss
+
+    iteration_end_time = time.time()
+    logger.info(f"[INFO] Iteration time: {iteration_end_time - iteration_start_time:.2f}s")
+    return {"black_box_output": (-abs(total_loss), 0.0)}, loss_list, total_loss
