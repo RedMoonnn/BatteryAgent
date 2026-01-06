@@ -10,7 +10,12 @@ SEARCH_KEYS = [
     'Positive electrode porosity', 
     'Negative electrode Bruggeman coefficient (electrolyte)', 
     'Positive electrode Bruggeman coefficient (electrolyte)', 
-    'Separator thickness [m]'
+    'Separator thickness [m]',
+    'SEI resistivity [Ohm.m]',
+    'SEI kinetic rate constant [m.s-1]', 
+    'SEI open-circuit potential [V]',
+    'SEI reaction exchange current density [A.m-2]',
+    'SEI solvent diffusivity [m2.s-1]'
 ]
 
 DEFAULT_MODEL_OPTIONS = {
