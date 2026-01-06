@@ -37,7 +37,31 @@ FIRST_CYCLE_PROMPT:
     Here are the results: 
     {{ cycle_description }}
 
+    {% if best_params and best_round_sub != "None" %}
+    **IMPORTANT: Parameter Inheritance Requirement**
+    
+    The current best configuration ({{ best_round_sub }}) achieved V_rmse: {{ "%.4f"|format(best_loss) }} with the following parameters:
+    {{ best_params }}
+    
+    **CRITICAL INSTRUCTION**: When suggesting new parameters, you MUST explicitly specify ALL key parameters, including:
+    1. Parameters you want to adjust (with new values)
+    2. Parameters you want to keep (use the values from best_params above)
+    
+    If you only provide parameters you want to change, other critical parameters will be reset to default values, causing performance degradation.
+    
+    **Required parameters to always include**:
+    - Negative electrode porosity
+    - Positive electrode porosity  
+    - Negative electrode thickness [m]
+    - Positive electrode thickness [m]
+    - Any other parameters that were used in the best configuration above
+    
+    Please provide a COMPLETE parameter set in your JSON response, not just the parameters you want to change.
+    {% endif %}
+
     The params should just in {{ search_keys }}, I hope you can summarize the above results and suggest the next 1 updated params group with new values as dict (without name) in JSON format.
+    
+    **Remember**: Provide ALL key parameters in your response, including those you want to keep unchanged.
 
 
 DEGREDATION_PROMPT: 
@@ -79,7 +103,32 @@ DEGREDATION_PROMPT:
     Here are the results: 
     {{ cycle_description }}
 
+    {% if best_params and best_round_sub != "None" %}
+    **IMPORTANT: Parameter Inheritance Requirement**
+    
+    The current best configuration ({{ best_round_sub }}) achieved Avg V_rmse: {{ "%.4f"|format(best_loss) }} with the following parameters:
+    {{ best_params }}
+    
+    **CRITICAL INSTRUCTION**: When suggesting new parameters, you MUST explicitly specify ALL key parameters, including:
+    1. Parameters you want to adjust (with new values)
+    2. Parameters you want to keep (use the values from best_params above)
+    
+    If you only provide parameters you want to change, other critical parameters will be reset to default values, causing performance degradation.
+    
+    **Required parameters to always include**:
+    - SEI-related parameters (SEI resistivity, SEI kinetic rate constant, etc.)
+    - Negative electrode porosity
+    - Positive electrode porosity  
+    - Negative electrode thickness [m]
+    - Positive electrode thickness [m]
+    - Any other parameters that were used in the best configuration above
+    
+    Please provide a COMPLETE parameter set in your JSON response, not just the parameters you want to change.
+    {% endif %}
+
     The params should just in {{ search_keys }}, I hope you can summarize the above results and suggest the next 1 updated params group with new values as dict (without name) in JSON format.
+    
+    **Remember**: Provide ALL key parameters in your response, including those you want to keep unchanged.
 
 
 # DEGREDATION_PROMPT: |-

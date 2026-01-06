@@ -61,7 +61,10 @@ class BatteryDesignAgent:
                          image_path: str = None,
                          protocols: str = None,
                          multi_modal: bool = False,
-                         cycle_idxs: List[int] = None) -> List[Dict]:
+                         cycle_idxs: List[int] = None,
+                         best_params: Dict = None,
+                         best_loss: float = None,
+                         best_round_sub: str = None) -> List[Dict]:
         """
         Generates the user message for the LLM based on templates.
         Equivalent to `generate_first_cycle_message`.
@@ -103,7 +106,10 @@ class BatteryDesignAgent:
             template = Template(cycle_prompt.get('OTHER_ROUND_PROMPT', ''))
             context = {
                 "cycle_description": cycle_description,
-                "search_keys": self.search_keys
+                "search_keys": self.search_keys,
+                "best_params": best_params or {},
+                "best_loss": best_loss if best_loss != float('inf') else None,
+                "best_round_sub": best_round_sub or "None"
             }
             final_text = template.render(context)
 

@@ -49,6 +49,7 @@ def degradation_pipeline(
     cycle_idxs = exp_configs['INDEX_TO_SEARCH']
     
     # Setup initial search groups
+    # Setup initial search groups
     if isinstance(ori_settings, dict):
         param_name = ori_settings['param_name']
         model_name = ori_settings['model_name']
@@ -64,6 +65,17 @@ def degradation_pipeline(
         param_groups_list = [initial_params_for_first_cycle.copy()]
         # Fallback to real data if not sim settings
         ori_data = load_and_visualize_real_data(time_stamp)
+
+    # Inject initial SEI params for degradation task to ensure plotting works for round 1
+    # This applies to both 'Simulated Data' (dict) and 'Real Data' (else) modes
+    if not param_groups_list[0].get("SEI resistivity [Ohm.m]"):
+         param_groups_list[0].update({
+            "SEI resistivity [Ohm.m]": 200000.0,
+            "SEI kinetic rate constant [m.s-1]": 1e-12, 
+            "SEI open-circuit potential [V]": 0.4,
+            "SEI reaction exchange current density [A.m-2]": 1.5e-7,
+            "SEI solvent diffusivity [m2.s-1]": 2.5e-22
+        })
 
     battery_agent_memory = BatteryAgentMemory(
         memory_path=os.path.join(RESULTS_DIR, "memory.jsonl"))
@@ -87,6 +99,94 @@ def degradation_pipeline(
         v_min, v_max = 2.5, 4.2
 
     start_time = time.time()
+    
+    # ===== NEW: Parameter State Management =====
+    # Maintain best parameter configuration for inheritance
+    best_params = {}  # Best parameter configuration found so far
+    best_loss = float('inf')  # Best loss value (average across cycles)
+    best_round_sub = None  # Identifier of best configuration
+    param_history = []  # Track parameter changes
+    
+    def validate_param_completeness(llm_params: dict, critical_params: list = None) -> dict:
+        """
+        Validate and complete parameter set.
+        If critical parameters are missing, inherit from best_params.
+        For degradation, SEI-related parameters are also critical.
+        """
+        if critical_params is None:
+            # Default critical parameters for degradation (SEI + geometry)
+            critical_params = [
+                'Negative electrode porosity',
+                'Positive electrode porosity',
+                'Negative electrode thickness [m]',
+                'Positive electrode thickness [m]',
+                'SEI resistivity [Ohm.m]',
+                'SEI kinetic rate constant [m.s-1]'
+            ]
+        
+        completed_params = llm_params.copy()
+        missing_params = []
+        
+        # Check if critical parameters are missing
+        for param in critical_params:
+            if param not in completed_params and param in best_params:
+                completed_params[param] = best_params[param]
+                missing_params.append(param)
+        
+        if missing_params:
+            logger.warning(
+                f"[Parameter Validation] Missing critical parameters: {missing_params}. "
+                f"Inherited from best configuration (Round {best_round_sub})."
+            )
+        
+        return completed_params
+    
+    def detect_performance_degradation(current_loss: float, threshold: float = 1.2) -> bool:
+        """Detect if performance has degraded significantly."""
+        if best_loss == float('inf'):
+            return False
+        if current_loss > best_loss * threshold:
+            logger.warning(
+                f"[Performance Degradation] Current loss ({current_loss:.4f}) is "
+                f"{current_loss/best_loss:.2f}x worse than best ({best_loss:.4f}). "
+                f"Threshold: {threshold}"
+            )
+            return True
+        return False
+    
+    def merge_params_with_best(llm_params: dict) -> dict:
+        """
+        Merge LLM suggested parameters with best configuration.
+        LLM params override best params for specified keys.
+        """
+        if not best_params:
+            return llm_params.copy()
+        
+        # Start with best params, then update with LLM suggestions
+        merged = best_params.copy()
+        merged.update(llm_params)
+        
+        logger.info(
+            f"[Parameter Merge] Merged {len(llm_params)} LLM suggestions with "
+            f"{len(best_params)} best parameters. Total: {len(merged)} parameters."
+        )
+        
+        return merged
+    
+    def calculate_average_loss(loss_list: list) -> float:
+        """Calculate average V_rmse across all cycles for degradation task."""
+        if not loss_list:
+            return float('inf')
+        
+        v_rmse_values = []
+        for loss_dict in loss_list:
+            if isinstance(loss_dict, dict) and 'V_rmse' in loss_dict:
+                v_rmse_values.append(loss_dict['V_rmse'])
+        
+        if not v_rmse_values:
+            return float('inf')
+        
+        return sum(v_rmse_values) / len(v_rmse_values)
 
     # 3. Main Loop
     for round_index in tqdm(range(1, search_rounds+1)):
@@ -94,6 +194,8 @@ def degradation_pipeline(
         save_to_jsonl(list(param_groups_list), params_jsonl_path, mode="a")
         
         cycle_description = ''
+        round_best_loss = float('inf')
+        round_best_params = None
         
         for sub_idx, new_params in enumerate(param_groups_list):
             identifier = f'round_{round_index}_sub_{sub_idx}'
@@ -143,6 +245,43 @@ def degradation_pipeline(
                     if i < len(loss_list):
                         context_string += f"Cycle {c_idx} metrics: {loss_list[i]}\n"
                 context += context_string
+                
+                # Calculate average loss across cycles
+                current_avg_loss = calculate_average_loss(loss_list)
+                
+                # Track round best
+                if current_avg_loss < round_best_loss:
+                    round_best_loss = current_avg_loss
+                    round_best_params = new_params.copy()
+                
+                # Update global best
+                if current_avg_loss < best_loss:
+                    old_best = best_loss
+                    best_loss = current_avg_loss
+                    best_params = new_params.copy()
+                    best_round_sub = identifier
+                    logger.info(
+                        f"[Best Update] New best configuration: {identifier} "
+                        f"(Avg V_rmse: {old_best:.4f} -> {best_loss:.4f})"
+                    )
+                    
+                    # Record parameter history
+                    param_history.append({
+                        'round': round_index,
+                        'sub': sub_idx,
+                        'identifier': identifier,
+                        'params': new_params.copy(),
+                        'avg_v_rmse': current_avg_loss,
+                        'loss_list': loss_list
+                    })
+                
+                # Check for performance degradation
+                if round_index > 2:  # Only check after initial exploration
+                    if detect_performance_degradation(current_avg_loss, threshold=1.5):
+                        logger.warning(
+                            f"[Warning] Performance degraded in {identifier}. "
+                            f"Consider rolling back to best configuration."
+                        )
             else:
                 logger.error(f"Simulation failed: {sim_result.error_message}")
                 context += f"Error: {sim_result.error_message}\n"
@@ -161,21 +300,27 @@ def degradation_pipeline(
             protocols = f"The protocols are: [{proto_desc}]"
             
             messages = agent.generate_message(
-                    current_params=new_params,
+                    current_params=round_best_params if round_best_params else new_params,
                     cycle_description=cycle_description,
                     round_index=round_index,
                     image_path=image_path,
                     protocols=protocols,
                     multi_modal=multi_modal,
-                    cycle_idxs=cycle_idxs)
+                    cycle_idxs=cycle_idxs,
+                    best_params=best_params,
+                    best_loss=best_loss,
+                    best_round_sub=best_round_sub)
         else:
             messages = agent.generate_message(
-                current_params=new_params, 
+                current_params=round_best_params if round_best_params else new_params,
                 cycle_description=cycle_description,
                 round_index=round_index,
                 image_path=image_path,
                 multi_modal=multi_modal,
-                cycle_idxs=cycle_idxs)
+                cycle_idxs=cycle_idxs,
+                best_params=best_params,
+                best_loss=best_loss,
+                best_round_sub=best_round_sub)
 
         battery_agent_memory.add_messages_memory(messages)
         logger.info(f"[Info] Message generated.")
@@ -207,6 +352,25 @@ def degradation_pipeline(
             "content": llm_response
         }])
         logger.info(f"[Info] Params updated.")
+        
+        # ===== NEW: Parameter Validation and Inheritance =====
+        if param_groups_list and round_index > 1:  # Skip validation for Round 1 (exploration)
+            validated_groups = []
+            for llm_params in param_groups_list:
+                # Validate and complete parameters
+                validated_params = validate_param_completeness(llm_params)
+                
+                # Merge with best params (LLM params override best params)
+                merged_params = merge_params_with_best(validated_params)
+                
+                validated_groups.append(merged_params)
+            
+            if validated_groups:
+                param_groups_list = validated_groups
+                logger.info(
+                    f"[Parameter Validation] Validated and merged {len(param_groups_list)} "
+                    f"parameter groups with best configuration."
+                )
 
         # --- Plot Parameter Convergence ---
         if yaml_path and test_id is not None:
@@ -214,3 +378,20 @@ def degradation_pipeline(
                  plot_parameter_convergence(RESULTS_DIR, yaml_path, test_id, SEARCH_KEYS, suffix="degradation")
              except Exception as e:
                  logger.warning(f"Failed to plot parameter convergence: {e}")
+        
+        # --- NEW: Save Parameter History ---
+        if param_history:
+            param_history_path = os.path.join(RESULTS_DIR, "param_history.jsonl")
+            try:
+                save_to_jsonl(param_history, param_history_path, mode="w")
+                logger.info(f"[Parameter History] Saved {len(param_history)} parameter configurations to {param_history_path}")
+            except Exception as e:
+                logger.warning(f"Failed to save parameter history: {e}")
+        
+        # --- NEW: Final Summary ---
+        if best_round_sub:
+            logger.info(
+                f"[Final Summary] Best configuration: {best_round_sub} "
+                f"with Avg V_rmse: {best_loss:.4f}"
+            )
+            logger.info(f"[Final Summary] Best parameters: {best_params}")
